@@ -98,3 +98,131 @@ Reference docs (read the relevant one before touching a module):
   tool-specific rules file with different/additional instructions). If a
   tool requires its own config file, it should reference this file rather
   than duplicate or override it.
+
+---
+
+## SaaS Layer Rules — do not violate
+
+(These extend the existing rules above. If a SaaS rule conflicts with an
+existing rule, the existing rule wins for existing features; the SaaS rule
+applies only to SaaS-specific code.)
+
+Reference docs for SaaS work:
+- `/docs/SaaS_Architecture.md` — master architecture, security, protocols
+- `/docs/SaaS_Build_Plan.md` — phased build order for SaaS features
+
+12. **The SaaS backend is a SEPARATE project** running alongside the Flutter
+    app. It is a Node.js API server with Postgres, located at
+    `/home/journalkenobi/projects/inventory-saas-backend/`. The Flutter app
+    communicates with it over HTTPS. Never put server-side logic into the
+    Flutter app. Never put Flutter/Drift code into the backend.
+
+13. **Everything runs on the user's own server.** No external cloud services
+    (no AWS, no Supabase, no Firebase, no S3, no Backblaze). Postgres runs
+    locally. Backups stored locally at `/var/backups/inventory-saas/`.
+    YouPI-PG runs locally. The only external dependency allowed is a domain
+    registrar and optional Cloudflare for DNS/SSL.
+
+14. **YouPI-PG is the ONLY payment gateway.** Located at
+    `/home/journalkenobi/YouPI-PG`. Subscription payments go through
+    YouPI-PG's payment API (port 6100). The SaaS backend creates payment
+    sessions and receives HMAC-signed webhooks. Never integrate Razorpay,
+    Stripe, RevenueCat, or any other payment provider without updating
+    this file first.
+
+15. **Feature gating is enforced at THREE levels**, all checking the same
+    feature matrix:
+    a) **UI**: `FeatureGatedWidget` shows lock/paywall overlay.
+    b) **Service**: `FeatureGateService.isUnlocked()` check at the top of
+       gated methods; throws `FeatureGatedException` if locked.
+    c) **Server API**: middleware rejects requests from users whose
+       subscription tier lacks the required feature (HTTP 403).
+    Never gate a feature only in the UI — that can be bypassed.
+
+16. **The feature matrix is a SINGLE source of truth.** It lives in one
+    file on each side: `core/feature_gate/feature_matrix.dart` (Flutter)
+    and `src/middleware/subscription-check.js` (server). Both must stay in
+    sync. Never scatter tier-checks across random files.
+
+17. **Subscription status is cached locally but server-verified.** The app
+    caches the user's subscription tier and expiry date in
+    `flutter_secure_storage`. On every launch (if online), it re-verifies
+    with the server. If the cached status is older than 7 days AND the
+    server is unreachable, the app falls back to free tier. Never trust
+    cached subscription status indefinitely.
+
+18. **Synced tables require `updated_at`, `is_deleted`, and `sync_version`
+    columns.** Every table that participates in multi-device sync must have
+    these columns. `updated_at` is set on every write (insert or update).
+    Deletes are soft deletes (`is_deleted = true`), never hard deletes.
+    `sync_version` is a monotonically increasing counter used for conflict
+    detection.
+
+19. **Sync uses last-write-wins conflict resolution.** When the same row is
+    modified on two devices, the row with the later `updated_at` wins.
+    This is simple and correct for a single-business-owner app. Do not
+    implement custom merge logic unless explicitly asked.
+
+20. **All API responses follow a standard envelope format:**
+    ```json
+    { "success": true, "data": { ... }, "error": null }
+    { "success": false, "data": null, "error": { "code": "ERROR_CODE", "message": "..." } }
+    ```
+    Never return raw data or inconsistent error formats from the SaaS
+    backend.
+
+21. **Server backups are local and encrypted.** Per-user backups at
+    `/var/backups/inventory-saas/users/<user_id>/`. Server-wide backups at
+    `/var/backups/inventory-saas/server/`. All encrypted with AES-256-GCM.
+    Retention: 5 per user, 7 daily + 4 weekly + 6 monthly for server.
+    Never store backups unencrypted. Never use external storage.
+
+22. **JWT tokens have SHORT expiry.** Access tokens: 15 minutes. Refresh
+    tokens: 30 days. Store in `flutter_secure_storage`, never in
+    `SharedPreferences` or plain files. Refresh tokens are single-use
+    (rotation) — using a refresh token invalidates it and issues a new
+    pair.
+
+23. **Server security is non-negotiable.** The server exposes ONLY ports 80
+    and 443 via Nginx. All internal services (Postgres 5432, SaaS API
+    3000, YouPI-PG ports 5000–8090) are bound to localhost or Docker
+    internal network only. Never expose internal service ports to the
+    internet.
+
+24. **Request integrity: every authenticated API request is signed.** The
+    Flutter app includes `X-Device-Id` and `X-Request-Signature`
+    (HMAC-SHA256 of request body using device secret) headers. The server
+    verifies both. This prevents request forgery even if a JWT is stolen.
+
+25. **Data isolation is mandatory.** Every row in every Postgres table that
+    holds user data MUST have a `user_id` column. Every query on user data
+    MUST filter by `user_id`. This is enforced at the repository/query
+    level, never left to "the caller remembers to add the WHERE clause."
+
+---
+
+## Before writing SaaS code
+
+1. Read `/docs/SaaS_Architecture.md` for the full system design.
+2. Read `/docs/SaaS_Build_Plan.md` for the build order and phase dependencies.
+3. Follow the SaaS build phases in order — do not build sync (Phases 6–7)
+   before auth (Phases 1–2) and subscriptions (Phases 3–4) are working.
+4. For server-side code, follow the same testing discipline as Flutter code:
+   every endpoint and service method must have tests.
+
+## What NOT to do with SaaS code
+
+- Do not use any external cloud service (AWS, GCP, Azure, Firebase,
+  Supabase, S3) for storage, auth, or payments.
+- Do not expose internal service ports (Postgres, SaaS API, YouPI-PG)
+  directly to the internet.
+- Do not store subscription status only on the client — the server is
+  always the source of truth.
+- Do not implement feature gating only in the UI — always enforce in the
+  Service layer and server API too.
+- Do not hard-delete synced rows — use soft deletes with `is_deleted` flag.
+- Do not store JWT tokens or secrets in `SharedPreferences`, localStorage,
+  or plain files.
+- Do not skip HMAC verification on YouPI-PG webhooks — ever.
+- Do not build server-side code inside the Flutter project directory.
+  The SaaS backend is its own separate project.
