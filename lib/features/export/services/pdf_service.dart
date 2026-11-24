@@ -1,10 +1,12 @@
 import 'dart:io';
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
+import 'package:printing/printing.dart';
 
 import '../../../core/config/establishment_config.dart';
 import '../../billing/billing.dart';
@@ -17,8 +19,14 @@ class PdfService {
 
     pdf.addPage(
       pw.Page(
-        pageFormat: PdfPageFormat.a4,
-        margin: const pw.EdgeInsets.all(32),
+        pageTheme: pw.PageTheme(
+          pageFormat: PdfPageFormat.a4,
+          margin: const pw.EdgeInsets.all(32),
+          buildBackground: (context) => pw.FullPage(
+            ignoreMargins: true,
+            child: pw.Container(color: PdfColors.white),
+          ),
+        ),
         build: (context) {
           return pw.Column(
             crossAxisAlignment: pw.CrossAxisAlignment.start,
@@ -40,6 +48,10 @@ class PdfService {
               ],
               _buildTermsAndConditionsSection(),
               pw.Spacer(),
+              if (data.upiUri != null && data.upiUri!.isNotEmpty) ...[
+                _buildBottomPaymentQrSection(data),
+                pw.Spacer(),
+              ],
               _buildFooter(data),
             ],
           );
@@ -60,6 +72,59 @@ class PdfService {
         customFileName ?? 'Invoice_${data.invoice.invoiceNumber}.pdf';
     final file = File(p.join(tempDir.path, fileName));
     await file.writeAsBytes(bytes, flush: true);
+    return file;
+  }
+
+  /// Rasterizes the exact generated PDF invoice into a PNG image.
+  /// Composites the rasterized page onto an opaque solid white background
+  /// so it never displays as transparent or black in WhatsApp/dark mode viewers.
+  Future<Uint8List> generateInvoiceImage(
+    InvoicePdfData data, {
+    double dpi = 200,
+  }) async {
+    final pdfBytes = await generateInvoicePdf(data);
+    await for (final page in Printing.raster(pdfBytes, pages: [0], dpi: dpi)) {
+      final pageImage = await page.toImage();
+      final recorder = ui.PictureRecorder();
+      final canvas = ui.Canvas(
+        recorder,
+        ui.Rect.fromLTWH(0, 0, page.width.toDouble(), page.height.toDouble()),
+      );
+
+      // Paint 100% opaque solid white background
+      canvas.drawRect(
+        ui.Rect.fromLTWH(0, 0, page.width.toDouble(), page.height.toDouble()),
+        ui.Paint()..color = const ui.Color(0xFFFFFFFF),
+      );
+
+      // Draw the rasterized page on top of the solid white background
+      canvas.drawImage(pageImage, ui.Offset.zero, ui.Paint());
+
+      final picture = recorder.endRecording();
+      final opaqueImage = await picture.toImage(page.width, page.height);
+      final byteData =
+          await opaqueImage.toByteData(format: ui.ImageByteFormat.png);
+
+      if (byteData == null) {
+        return await page.toPng();
+      }
+      return byteData.buffer.asUint8List();
+    }
+    throw Exception('Failed to rasterize invoice PDF to image');
+  }
+
+  /// Saves the rasterized PDF invoice image to a temporary file for sharing.
+  Future<File> saveInvoiceImageToFile(
+    InvoicePdfData data, {
+    String? customFileName,
+    double dpi = 200,
+  }) async {
+    final imageBytes = await generateInvoiceImage(data, dpi: dpi);
+    final tempDir = await getTemporaryDirectory();
+    final fileName =
+        customFileName ?? 'Invoice_${data.invoice.invoiceNumber}.png';
+    final file = File(p.join(tempDir.path, fileName));
+    await file.writeAsBytes(imageBytes, flush: true);
     return file;
   }
 
@@ -523,49 +588,8 @@ class PdfService {
 
   pw.Widget _buildTotalsSection(InvoicePdfData data) {
     return pw.Row(
-      mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-      crossAxisAlignment: pw.CrossAxisAlignment.start,
+      mainAxisAlignment: pw.MainAxisAlignment.end,
       children: [
-        // Left column: Dynamic UPI QR Code Box
-        if (data.upiUri != null && data.upiUri!.isNotEmpty)
-          pw.Container(
-            padding: const pw.EdgeInsets.all(8),
-            decoration: pw.BoxDecoration(
-              border: pw.Border.all(color: PdfColors.grey300),
-              borderRadius: const pw.BorderRadius.all(pw.Radius.circular(6)),
-            ),
-            child: pw.Column(
-              crossAxisAlignment: pw.CrossAxisAlignment.center,
-              mainAxisSize: pw.MainAxisSize.min,
-              children: [
-                pw.BarcodeWidget(
-                  barcode: pw.Barcode.qrCode(),
-                  data: data.upiUri!,
-                  width: 75,
-                  height: 75,
-                ),
-                pw.SizedBox(height: 4),
-                pw.Text(
-                  'Scan to Pay via UPI',
-                  style: pw.TextStyle(
-                    fontSize: 8,
-                    fontWeight: pw.FontWeight.bold,
-                  ),
-                ),
-                pw.SizedBox(height: 2),
-                pw.Text(
-                  'GPay • PhonePe • Paytm • BHIM',
-                  style: const pw.TextStyle(
-                    fontSize: 6.5,
-                    color: PdfColors.grey600,
-                  ),
-                ),
-              ],
-            ),
-          )
-        else
-          pw.SizedBox(),
-
         // Right column: Totals summary
         pw.Container(
           width: 220,
@@ -623,6 +647,17 @@ class PdfService {
           ),
         ),
       ],
+    );
+  }
+
+  pw.Widget _buildBottomPaymentQrSection(InvoicePdfData data) {
+    return pw.Center(
+      child: pw.BarcodeWidget(
+        barcode: pw.Barcode.qrCode(),
+        data: data.upiUri!,
+        width: 180,
+        height: 180,
+      ),
     );
   }
 

@@ -167,7 +167,7 @@ void main() {
       expect(() => service.validateSettings(emptyUpi), returnsNormally);
     });
 
-    test('buildUpiUri generates standard NPCI deep link format', () {
+    test('buildUpiUri generates compact NPCI deep link format', () {
       final uri = ShopSettingsService.buildUpiUri(
         upiId: 'mestrymotors@okhdfcbank',
         businessName: 'Mestry Motors',
@@ -175,12 +175,7 @@ void main() {
         note: 'Bill #INV-001',
       );
 
-      expect(uri, contains('upi://pay?'));
-      expect(uri, contains('pa=mestrymotors@okhdfcbank'));
-      expect(uri, contains('pn=Mestry%20Motors'));
-      expect(uri, contains('am=2500.50'));
-      expect(uri, contains('cu=INR'));
-      expect(uri, contains('tn=Bill%20%23INV-001'));
+      expect(uri, equals('upi://pay?pa=mestrymotors@okhdfcbank&am=2500.50'));
     });
 
     test('buildUpiUri returns empty string if upiId is empty', () {

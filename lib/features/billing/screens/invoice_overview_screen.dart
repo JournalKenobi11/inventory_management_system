@@ -1,10 +1,5 @@
-import 'dart:io';
-import 'dart:ui' as ui;
-
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:path_provider/path_provider.dart';
 
 import '../../../core/config/establishment_config.dart';
 import '../../../core/utils/phone_number_utils.dart';
@@ -13,7 +8,6 @@ import '../../settings/settings.dart';
 import '../models/bill_terms.dart';
 import '../models/invoice_details.dart';
 import '../providers/billing_provider.dart';
-import '../widgets/printable_invoice_document.dart';
 import 'billing_screen.dart';
 
 class InvoiceOverviewScreen extends ConsumerStatefulWidget {
@@ -33,29 +27,28 @@ class InvoiceOverviewScreen extends ConsumerStatefulWidget {
 }
 
 class _InvoiceOverviewScreenState extends ConsumerState<InvoiceOverviewScreen> {
-  final GlobalKey _billCaptureKey = GlobalKey();
   InvoiceDetails? _overrideDetails;
   bool _isSharingWhatsAppImage = false;
   bool _isSharingWhatsAppPdf = false;
   bool _isDownloadingPdf = false;
 
-  InvoicePdfData _createPdfData(InvoiceDetails details) {
-    final settings = ref.read(shopSettingsProvider).value;
+  Future<InvoicePdfData> _createPdfData(InvoiceDetails details) async {
+    final settings = await ref.read(shopSettingsServiceProvider).getSettings();
     return InvoicePdfData.fromDetails(
       details,
-      garageName: (settings != null && settings.businessName.trim().isNotEmpty)
+      garageName: settings.businessName.trim().isNotEmpty
           ? settings.businessName.trim()
           : EstablishmentConfig.name,
-      garageServices: (settings != null && settings.services.trim().isNotEmpty)
+      garageServices: settings.services.trim().isNotEmpty
           ? settings.services.trim()
           : EstablishmentConfig.services,
-      garagePhone: (settings != null && settings.phone.trim().isNotEmpty)
+      garagePhone: settings.phone.trim().isNotEmpty
           ? settings.phone.trim()
           : EstablishmentConfig.phone,
-      garageAddress: (settings != null && settings.address.trim().isNotEmpty)
+      garageAddress: settings.address.trim().isNotEmpty
           ? settings.address.trim()
           : EstablishmentConfig.address,
-      upiId: settings?.upiId,
+      upiId: settings.upiId,
     );
   }
 
@@ -81,34 +74,16 @@ class _InvoiceOverviewScreenState extends ConsumerState<InvoiceOverviewScreen> {
     setState(() => _isSharingWhatsAppImage = true);
 
     try {
-      final boundary = _billCaptureKey.currentContext?.findRenderObject()
-          as RenderRepaintBoundary?;
+      final pdfService = ref.read(pdfServiceProvider);
+      final shareService = ref.read(shareServiceProvider);
+      final pdfData = await _createPdfData(details);
 
-      if (boundary == null) {
-        throw Exception('Bill view is not ready to capture');
-      }
-
-      // 2.0x pixel ratio produces high-resolution (1400px wide), ultra-crisp image with sharp text and scan-ready QR
-      final image = await boundary.toImage(pixelRatio: 2.0);
-      final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
-
-      if (byteData == null) {
-        throw Exception('Failed to generate bill image');
-      }
-
-      final pngBytes = byteData.buffer.asUint8List();
-      final tempDir = await getTemporaryDirectory();
-      final file =
-          File('${tempDir.path}/Invoice_${details.invoice.invoiceNumber}.png');
-      await file.writeAsBytes(pngBytes, flush: true);
+      final imageFile = await pdfService.saveInvoiceImageToFile(pdfData);
 
       if (!mounted) return;
 
-      final shareService = ref.read(shareServiceProvider);
-      final pdfData = _createPdfData(details);
-
       await shareService.shareInvoiceImage(
-        file,
+        imageFile,
         invoiceNumber: details.invoice.invoiceNumber,
         customerName: details.customer.name,
         customerMobile: details.customer.mobile,
@@ -137,7 +112,7 @@ class _InvoiceOverviewScreenState extends ConsumerState<InvoiceOverviewScreen> {
       final pdfService = ref.read(pdfServiceProvider);
       final shareService = ref.read(shareServiceProvider);
 
-      final pdfData = _createPdfData(details);
+      final pdfData = await _createPdfData(details);
       final pdfFile = await pdfService.saveInvoicePdfToFile(pdfData);
 
       if (!mounted) return;
@@ -170,7 +145,7 @@ class _InvoiceOverviewScreenState extends ConsumerState<InvoiceOverviewScreen> {
 
     try {
       final pdfService = ref.read(pdfServiceProvider);
-      final pdfData = _createPdfData(details);
+      final pdfData = await _createPdfData(details);
       final file = await pdfService.downloadInvoicePdf(pdfData);
 
       if (!mounted) return;
@@ -264,94 +239,64 @@ class _InvoiceOverviewScreenState extends ConsumerState<InvoiceOverviewScreen> {
           ),
         ],
       ),
-      body: Stack(
-        children: [
-          SafeArea(
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 720),
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      // 1. Success & Status Banner
-                      _buildHeaderCard(details, theme),
-                      const SizedBox(height: 12),
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 720),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  // 1. Success & Status Banner
+                  _buildHeaderCard(details, theme),
+                  const SizedBox(height: 12),
 
-                      // 2. Customer & Vehicle Information
-                      _buildCustomerCard(details, theme, isMobileValid),
-                      const SizedBox(height: 12),
+                  // 2. Customer & Vehicle Information
+                  _buildCustomerCard(details, theme, isMobileValid),
+                  const SizedBox(height: 12),
 
-                      // 3. Service / Problem Description
-                      if (details.service.problemDesc != null &&
-                          details.service.problemDesc!.trim().isNotEmpty) ...[
-                        _buildServiceCard(details, theme),
-                        const SizedBox(height: 12),
-                      ],
+                  // 3. Service / Problem Description
+                  if (details.service.problemDesc != null &&
+                      details.service.problemDesc!.trim().isNotEmpty) ...[
+                    _buildServiceCard(details, theme),
+                    const SizedBox(height: 12),
+                  ],
 
-                      // 4. Parts Used List / Table
-                      _buildPartsCard(details, theme),
-                      const SizedBox(height: 12),
+                  // 4. Parts Used List / Table
+                  _buildPartsCard(details, theme),
+                  const SizedBox(height: 12),
 
-                      // 5. Labour Services Breakdown
-                      if (details.service.labourEntries.isNotEmpty ||
-                          details.labourCharge > 0) ...[
-                        _buildLabourBreakdownCard(details, theme),
-                        const SizedBox(height: 12),
-                      ],
+                  // 5. Labour Services Breakdown
+                  if (details.service.labourEntries.isNotEmpty ||
+                      details.labourCharge > 0) ...[
+                    _buildLabourBreakdownCard(details, theme),
+                    const SizedBox(height: 12),
+                  ],
 
-                      // 6. Cost Breakdown & Totals
-                      _buildSummaryCard(details, theme),
-                      const SizedBox(height: 16),
+                  // 6. Cost Breakdown & Totals
+                  _buildSummaryCard(details, theme),
+                  const SizedBox(height: 16),
 
-                      // 7. Report Section (Service Summary)
-                      if (details.service.serviceReport != null &&
-                          details.service.serviceReport!.trim().isNotEmpty) ...[
-                        _buildReportCard(details, theme),
-                        const SizedBox(height: 16),
-                      ],
+                  // 7. Report Section (Service Summary)
+                  if (details.service.serviceReport != null &&
+                      details.service.serviceReport!.trim().isNotEmpty) ...[
+                    _buildReportCard(details, theme),
+                    const SizedBox(height: 16),
+                  ],
 
-                      // 8. Terms and Conditions (below Report section)
-                      _buildTermsAndConditionsCard(theme),
-                      const SizedBox(height: 20),
+                  // 8. Terms and Conditions (below Report section)
+                  _buildTermsAndConditionsCard(theme),
+                  const SizedBox(height: 20),
 
-                      // 9. Action Buttons
-                      _buildActionButtons(details),
-                      const SizedBox(height: 24),
-                    ],
-                  ),
-                ),
+                  // 9. Action Buttons
+                  _buildActionButtons(details),
+                  const SizedBox(height: 24),
+                ],
               ),
             ),
           ),
-
-          // Offscreen render target for the official PDF-style printable invoice bill image
-          Positioned(
-            left: 0,
-            top: 0,
-            child: SizedBox(
-              width: 0,
-              height: 0,
-              child: OverflowBox(
-                minWidth: 700,
-                maxWidth: 700,
-                minHeight: 600,
-                maxHeight: 3000,
-                alignment: Alignment.topLeft,
-                child: RepaintBoundary(
-                  key: _billCaptureKey,
-                  child: Material(
-                    color: Colors.white,
-                    child: PrintableInvoiceDocument(
-                      data: _createPdfData(details),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }

@@ -175,10 +175,8 @@ class ShareService {
     if (upiId != null && upiId.trim().isNotEmpty && dueAmount > 0) {
       buffer.writeln('*Pay via UPI:*');
       buffer.writeln('UPI ID: ${upiId.trim()}');
-      final encodedPn = Uri.encodeComponent(garageName.trim());
       final amtStr = dueAmount.toStringAsFixed(2);
-      final encodedTn = Uri.encodeComponent('Bill #${details.invoice.invoiceNumber}');
-      buffer.writeln('Payment Link: upi://pay?pa=${upiId.trim()}&pn=$encodedPn&am=$amtStr&cu=INR&tn=$encodedTn');
+      buffer.writeln('Payment Link: upi://pay?pa=${upiId.trim()}&am=$amtStr');
       buffer.writeln('------------------------------------');
     }
 

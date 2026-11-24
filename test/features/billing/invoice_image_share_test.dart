@@ -1,11 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:inventory_management_system/features/billing/billing.dart';
-import 'package:inventory_management_system/features/billing/widgets/printable_invoice_document.dart';
 import 'package:inventory_management_system/features/customers/customers.dart';
 import 'package:inventory_management_system/features/export/export.dart';
-import 'package:qr_flutter/qr_flutter.dart';
 
 void main() {
   test('ShareService has shareInvoiceImage method', () async {
@@ -81,15 +80,49 @@ void main() {
     expect(find.text('Payment Received'), findsNothing);
   });
 
-  testWidgets('PrintableInvoiceDocument renders official invoice with UPI QR Code',
-      (tester) async {
-    tester.view.physicalSize = const Size(800, 1400);
-    tester.view.devicePixelRatio = 1.0;
-    addTearDown(() {
-      tester.view.resetPhysicalSize();
-      tester.view.resetDevicePixelRatio();
+  test('PdfService.generateInvoiceImage rasterizes PDF to PNG bytes', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    const channel = MethodChannel('net.nfet.printing');
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (MethodCall methodCall) async {
+      if (methodCall.method == 'rasterPdf') {
+        final job = methodCall.arguments['job'];
+        final messenger =
+            TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+        const codec = StandardMethodCodec();
+
+        const width = 10;
+        const height = 10;
+        final pixels = Uint8List(width * height * 4);
+
+        messenger.handlePlatformMessage(
+          'net.nfet.printing',
+          codec.encodeMethodCall(
+            MethodCall('onPageRasterized', {
+              'job': job,
+              'width': width,
+              'height': height,
+              'image': pixels,
+            }),
+          ),
+          (data) {},
+        );
+
+        messenger.handlePlatformMessage(
+          'net.nfet.printing',
+          codec.encodeMethodCall(
+            MethodCall('onPageRasterEnd', {
+              'job': job,
+            }),
+          ),
+          (data) {},
+        );
+        return null;
+      }
+      return null;
     });
 
+    final pdfService = PdfService();
     final pdfData = InvoicePdfData(
       customer: const Customer(
         id: 'c-1',
@@ -128,26 +161,8 @@ void main() {
       upiId: 'mestrymotors@okhdfcbank',
     );
 
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: SingleChildScrollView(
-            child: PrintableInvoiceDocument(data: pdfData),
-          ),
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    // Verify shop branding
-    expect(find.text('Mestry Motors'), findsOneWidget);
-    // Verify invoice number
-    expect(find.text('Invoice No: #1002'), findsOneWidget);
-    // Verify QR code is rendered
-    expect(find.byType(QrImageView), findsOneWidget);
-    expect(find.text('Scan to Pay via UPI'), findsOneWidget);
-    expect(find.text('GPay • PhonePe • Paytm • BHIM'), findsOneWidget);
-    // Verify balance due
-    expect(find.text('Balance Due / Payable'), findsOneWidget);
+    final imageBytes = await pdfService.generateInvoiceImage(pdfData);
+    expect(imageBytes, isNotNull);
+    expect(imageBytes.lengthInBytes, greaterThan(0));
   });
 }

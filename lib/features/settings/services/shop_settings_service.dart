@@ -39,23 +39,21 @@ class ShopSettingsService {
     }
   }
 
-  /// Builds a standard NPCI UPI payment deep link URI.
+  /// Builds a compact NPCI UPI payment deep link URI.
   ///
-  /// Format: upi://pay?pa=<UPI_ID>&pn=<ENCODED_BUSINESS_NAME>&am=<AMOUNT>&cu=INR&tn=<ENCODED_NOTE>
-  /// Amount is formatted to 2 decimals.
+  /// Format: upi://pay?pa=<UPI_ID>&am=<AMOUNT>
+  /// Amount is formatted to 2 decimals. Keeping parameters minimal minimizes
+  /// QR code character density so cameras and WhatsApp can instantly detect it.
   static String buildUpiUri({
     required String upiId,
-    required String businessName,
+    String? businessName,
     required double amount,
     String? note,
   }) {
     final cleanUpi = upiId.trim();
     if (cleanUpi.isEmpty) return '';
 
-    final encodedPn = Uri.encodeComponent(businessName.trim());
     final amountFormatted = (amount < 0 ? 0.0 : amount).toStringAsFixed(2);
-    final encodedNote = Uri.encodeComponent((note ?? 'Payment to $businessName').trim());
-
-    return 'upi://pay?pa=$cleanUpi&pn=$encodedPn&am=$amountFormatted&cu=INR&tn=$encodedNote';
+    return 'upi://pay?pa=$cleanUpi&am=$amountFormatted';
   }
 }

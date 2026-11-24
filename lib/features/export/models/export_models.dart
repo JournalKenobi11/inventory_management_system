@@ -120,17 +120,26 @@ class InvoicePdfData {
     return grandTotal;
   }
 
-  /// Builds standard NPCI UPI URI if [upiId] is configured.
-  String? get upiUri {
+  /// Resolved UPI ID used for transactions.
+  String? get effectiveUpi {
     final cleanUpi = upiId?.trim() ?? '';
-    if (cleanUpi.isEmpty) return null;
+    final cleanPhone =
+        (garagePhone ?? EstablishmentConfig.phone).replaceAll(RegExp(r'\D'), '');
+    return cleanUpi.isNotEmpty
+        ? cleanUpi
+        : (cleanPhone.length == 10 ? '$cleanPhone@upi' : null);
+  }
 
-    final encodedName = Uri.encodeComponent(garageName.trim());
-    final amountFormatted = (payableAmount < 0 ? 0.0 : payableAmount).toStringAsFixed(2);
-    final note = 'Bill #${invoice.invoiceNumber}';
-    final encodedNote = Uri.encodeComponent(note);
+  /// Builds compact NPCI UPI URI if [upiId] or establishment phone is available.
+  /// Kept minimal (pa & am) to minimize QR code character density for mobile/WhatsApp scanning.
+  String? get upiUri {
+    final upi = effectiveUpi;
+    if (upi == null || upi.isEmpty) return null;
 
-    return 'upi://pay?pa=$cleanUpi&pn=$encodedName&am=$amountFormatted&cu=INR&tn=$encodedNote';
+    final amountFormatted =
+        (payableAmount < 0 ? 0.0 : payableAmount).toStringAsFixed(2);
+
+    return 'upi://pay?pa=$upi&am=$amountFormatted';
   }
 }
 
