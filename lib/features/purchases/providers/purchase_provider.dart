@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/di/providers.dart';
 import '../../parts/providers/part_provider.dart';
+import '../../sync/sync.dart';
 import '../models/purchase.dart';
 import '../repositories/interfaces/purchase_repository.dart';
 import '../repositories/sqlite/sqlite_purchase_repository.dart';
@@ -14,14 +15,29 @@ final purchaseRepositoryProvider = Provider<PurchaseRepository>((ref) {
 });
 
 final purchaseServiceProvider = Provider<PurchaseService>((ref) {
-  final database = ref.watch(appDatabaseProvider);
   final purchaseRepository = ref.watch(purchaseRepositoryProvider);
   final partService = ref.watch(partServiceProvider);
+  final syncRepo = ref.watch(syncRepositoryProvider);
+  final syncService = ref.watch(syncServiceProvider);
 
   return PurchaseService(
     purchaseRepository,
     partService,
-    database,
+    ref.watch(transactionRunnerProvider),
+    ({
+      required String entityType,
+      required String entityId,
+      required String operation,
+      required Map<String, dynamic> payload,
+    }) async {
+      await syncRepo.enqueueMutation(
+        entityType: entityType,
+        entityId: entityId,
+        operation: operation,
+        payload: payload,
+      );
+      syncService.scheduleDebouncedSync();
+    },
   );
 });
 

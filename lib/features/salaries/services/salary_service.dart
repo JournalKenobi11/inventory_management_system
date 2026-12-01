@@ -1,4 +1,5 @@
 import '../../../core/errors/app_exceptions.dart';
+import '../../../core/network/remote_delete_gateway.dart';
 import '../../../core/utils/date_utils.dart';
 import '../../../core/utils/id_generator.dart';
 import '../models/attendance.dart';
@@ -12,11 +13,13 @@ class SalaryService {
   final EmployeeRepository employeeRepository;
   final SalaryPaymentRepository salaryPaymentRepository;
   final AttendanceRepository? attendanceRepository;
+  final RemoteDeleteGateway? remoteDeleteGateway;
 
   SalaryService(
     this.employeeRepository,
     this.salaryPaymentRepository, [
     this.attendanceRepository,
+    this.remoteDeleteGateway,
   ]);
 
   Future<Employee> createEmployee({
@@ -114,13 +117,17 @@ class SalaryService {
       }
     }
 
+    if (remoteDeleteGateway != null) {
+      await remoteDeleteGateway!.deleteResource('employees', id);
+    }
+
     await employeeRepository.delete(id);
   }
 
   Future<SalaryPayment> recordPayment({
     required String employeeId,
     required double amount,
-    String status = 'paid',
+    SalaryPaymentStatus status = SalaryPaymentStatus.paid,
   }) async {
     if (employeeId.trim().isEmpty) {
       throw ValidationException(
@@ -133,8 +140,6 @@ class SalaryService {
         'Salary payment amount must be greater than zero.',
       );
     }
-
-    _validateStatus(status);
 
     final employee =
         await employeeRepository.getById(employeeId);
@@ -203,10 +208,8 @@ class SalaryService {
 
   Future<void> markPaymentStatus({
     required String paymentId,
-    required String status,
+    required SalaryPaymentStatus status,
   }) async {
-    _validateStatus(status);
-
     final payment =
         await salaryPaymentRepository.getById(paymentId);
 
@@ -214,6 +217,13 @@ class SalaryService {
       throw NotFoundException(
         'Salary payment',
         paymentId,
+      );
+    }
+
+    if (payment.status == SalaryPaymentStatus.paid &&
+        status == SalaryPaymentStatus.pending) {
+      throw ValidationException(
+        'Paid salary payments cannot be reverted to pending.',
       );
     }
 
@@ -268,7 +278,7 @@ class SalaryService {
 
     for (final payment in payments) {
       if (payment.employeeId == employeeId &&
-          payment.status == 'paid') {
+          payment.status == SalaryPaymentStatus.paid) {
         paidThisMonth += payment.amount;
       }
     }
@@ -356,13 +366,5 @@ class SalaryService {
       'hasAttendance': true,
       'suggestedSalary': suggestedSalary,
     };
-  }
-
-  void _validateStatus(String status) {
-    if (status != 'paid' && status != 'pending') {
-      throw ValidationException(
-        'Salary payment status must be either paid or pending.',
-      );
-    }
   }
 }

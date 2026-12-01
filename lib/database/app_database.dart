@@ -16,6 +16,8 @@ class Customers extends Table {
   TextColumn get mobile => text()();
   TextColumn get vehicleName => text().nullable()();
   TextColumn get createdDate => text()();
+  TextColumn get updatedAt => text().withDefault(const Constant(''))();
+  BoolColumn get isDeleted => boolean().withDefault(const Constant(false))();
 
   @override
   Set<Column> get primaryKey => {id};
@@ -30,6 +32,8 @@ class Parts extends Table {
   RealColumn get sellingPrice => real()();
   IntColumn get currentStock => integer().withDefault(const Constant(0))();
   IntColumn get lowStockThreshold => integer().withDefault(const Constant(5))();
+  TextColumn get updatedAt => text().withDefault(const Constant(''))();
+  BoolColumn get isDeleted => boolean().withDefault(const Constant(false))();
 
   @override
   Set<Column> get primaryKey => {id};
@@ -41,6 +45,8 @@ class Purchases extends Table {
   IntColumn get quantity => integer()();
   RealColumn get purchasePrice => real()();
   TextColumn get purchaseDate => text()();
+  TextColumn get updatedAt => text().withDefault(const Constant(''))();
+  BoolColumn get isDeleted => boolean().withDefault(const Constant(false))();
 
   @override
   Set<Column> get primaryKey => {id};
@@ -59,6 +65,8 @@ class ServiceJobs extends Table {
   RealColumn get advanceAmount => real().withDefault(const Constant(0.0))();
   TextColumn get advancePaymentMode => text().nullable()();
   TextColumn get advanceNotes => text().nullable()();
+  TextColumn get updatedAt => text().withDefault(const Constant(''))();
+  BoolColumn get isDeleted => boolean().withDefault(const Constant(false))();
 
   @override
   Set<Column> get primaryKey => {id};
@@ -71,6 +79,8 @@ class ServiceParts extends Table {
   IntColumn get quantity => integer()();
   RealColumn get priceEach => real()(); // snapshot selling price at billing time
   RealColumn get purchasePriceEach => real().withDefault(const Constant(0.0))(); // snapshot cost price at billing time
+  TextColumn get updatedAt => text().withDefault(const Constant(''))();
+  BoolColumn get isDeleted => boolean().withDefault(const Constant(false))();
 
   @override
   Set<Column> get primaryKey => {id};
@@ -85,6 +95,8 @@ class StockMovements extends Table {
   TextColumn get referenceId => text().nullable()();
   TextColumn get notes => text().nullable()();
   TextColumn get createdDate => text()();
+  TextColumn get updatedAt => text().withDefault(const Constant(''))();
+  BoolColumn get isDeleted => boolean().withDefault(const Constant(false))();
 
   @override
   Set<Column> get primaryKey => {id};
@@ -97,6 +109,8 @@ class Invoices extends Table {
   RealColumn get totalAmount => real()();
   TextColumn get createdDate => text()();
   RealColumn get advanceAmount => real().withDefault(const Constant(0.0))();
+  TextColumn get updatedAt => text().withDefault(const Constant(''))();
+  BoolColumn get isDeleted => boolean().withDefault(const Constant(false))();
 
   @override
   Set<Column> get primaryKey => {id};
@@ -109,6 +123,8 @@ class Expenses extends Table {
   RealColumn get amount => real()();
   TextColumn get note => text().nullable()();
   TextColumn get entryDate => text()();
+  TextColumn get updatedAt => text().withDefault(const Constant(''))();
+  BoolColumn get isDeleted => boolean().withDefault(const Constant(false))();
 
   @override
   Set<Column> get primaryKey => {id};
@@ -118,6 +134,8 @@ class Employees extends Table {
   TextColumn get id => text()();
   TextColumn get name => text()();
   RealColumn get monthlySalary => real()();
+  TextColumn get updatedAt => text().withDefault(const Constant(''))();
+  BoolColumn get isDeleted => boolean().withDefault(const Constant(false))();
 
   @override
   Set<Column> get primaryKey => {id};
@@ -129,6 +147,8 @@ class SalaryPayments extends Table {
   RealColumn get amount => real()();
   TextColumn get paymentDate => text()();
   TextColumn get status => text()(); // 'paid' | 'pending'
+  TextColumn get updatedAt => text().withDefault(const Constant(''))();
+  BoolColumn get isDeleted => boolean().withDefault(const Constant(false))();
 
   @override
   Set<Column> get primaryKey => {id};
@@ -141,6 +161,8 @@ class Attendances extends Table {
   TextColumn get date => text()(); // YYYY-MM-DD
   TextColumn get status => text()(); // 'present' | 'absent'
   TextColumn get reportingTime => text().nullable()(); // 'HH:mm'
+  TextColumn get updatedAt => text().withDefault(const Constant(''))();
+  BoolColumn get isDeleted => boolean().withDefault(const Constant(false))();
 
   @override
   Set<Column> get primaryKey => {id};
@@ -155,6 +177,8 @@ class Attendances extends Table {
 class Counters extends Table {
   TextColumn get name => text()();
   IntColumn get value => integer().withDefault(const Constant(0))();
+  TextColumn get updatedAt => text().withDefault(const Constant(''))();
+  BoolColumn get isDeleted => boolean().withDefault(const Constant(false))();
 
   @override
   Set<Column> get primaryKey => {name};
@@ -198,9 +222,41 @@ class ShopSettingsTable extends Table {
   TextColumn get address => text()();
   TextColumn get services => text()();
   TextColumn get upiId => text().nullable()();
+  TextColumn get updatedAt => text().withDefault(const Constant(''))();
+  BoolColumn get isDeleted => boolean().withDefault(const Constant(false))();
 
   @override
   Set<Column> get primaryKey => {id};
+}
+
+@DataClassName('SyncOutboxRow')
+class SyncOutbox extends Table {
+  @override
+  String get tableName => 'sync_outbox';
+
+  TextColumn get id => text()(); // UUID mutation_id (idempotency key)
+  TextColumn get entityType => text()();
+  TextColumn get entityId => text()();
+  TextColumn get operation => text()(); // 'upsert' | 'BILL_CREATED' | 'BILL_UPDATED'
+  TextColumn get payloadJson => text()();
+  TextColumn get createdAt => text()();
+  IntColumn get retryCount => integer().withDefault(const Constant(0))();
+  TextColumn get lastError => text().nullable()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+@DataClassName('SyncStateRow')
+class SyncState extends Table {
+  @override
+  String get tableName => 'sync_state';
+
+  TextColumn get key => text()();
+  TextColumn get value => text()();
+
+  @override
+  Set<Column> get primaryKey => {key};
 }
 
 // ---------- Database ----------
@@ -222,14 +278,17 @@ class ShopSettingsTable extends Table {
     PersonalFinanceAccounts,
     PersonalFinanceTransactions,
     ShopSettingsTable,
+    SyncOutbox,
+    SyncState,
   ],
 )
 class AppDatabase extends _$AppDatabase {
   AppDatabase() : super(_openConnection());
+  AppDatabase.forShop(String shopId) : super(_openConnection(shopId: shopId));
   AppDatabase.forTesting(super.e) : super();
 
   @override
-  int get schemaVersion => 7;
+  int get schemaVersion => 8;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -309,14 +368,47 @@ class AppDatabase extends _$AppDatabase {
           mode: InsertMode.insertOrIgnore,
         );
       }
+      if (from < 8) {
+        await m.createTable(syncOutbox);
+        await m.createTable(syncState);
+        await m.addColumn(customers, customers.updatedAt);
+        await m.addColumn(customers, customers.isDeleted);
+        await m.addColumn(parts, parts.updatedAt);
+        await m.addColumn(parts, parts.isDeleted);
+        await m.addColumn(purchases, purchases.updatedAt);
+        await m.addColumn(purchases, purchases.isDeleted);
+        await m.addColumn(serviceJobs, serviceJobs.updatedAt);
+        await m.addColumn(serviceJobs, serviceJobs.isDeleted);
+        await m.addColumn(serviceParts, serviceParts.updatedAt);
+        await m.addColumn(serviceParts, serviceParts.isDeleted);
+        await m.addColumn(stockMovements, stockMovements.updatedAt);
+        await m.addColumn(stockMovements, stockMovements.isDeleted);
+        await m.addColumn(invoices, invoices.updatedAt);
+        await m.addColumn(invoices, invoices.isDeleted);
+        await m.addColumn(expenses, expenses.updatedAt);
+        await m.addColumn(expenses, expenses.isDeleted);
+        await m.addColumn(employees, employees.updatedAt);
+        await m.addColumn(employees, employees.isDeleted);
+        await m.addColumn(salaryPayments, salaryPayments.updatedAt);
+        await m.addColumn(salaryPayments, salaryPayments.isDeleted);
+        await m.addColumn(attendances, attendances.updatedAt);
+        await m.addColumn(attendances, attendances.isDeleted);
+        await m.addColumn(counters, counters.updatedAt);
+        await m.addColumn(counters, counters.isDeleted);
+        await m.addColumn(shopSettingsTable, shopSettingsTable.updatedAt);
+        await m.addColumn(shopSettingsTable, shopSettingsTable.isDeleted);
+      }
     },
   );
 }
 
-LazyDatabase _openConnection() {
+LazyDatabase _openConnection({String? shopId}) {
   return LazyDatabase(() async {
     final dbFolder = await getApplicationDocumentsDirectory();
-    final file = File(p.join(dbFolder.path, 'inventory_management.sqlite'));
+    final fileName = (shopId != null && shopId.isNotEmpty)
+        ? 'shop_$shopId.sqlite'
+        : 'inventory_management.sqlite';
+    final file = File(p.join(dbFolder.path, fileName));
     return NativeDatabase(file);
   });
 }

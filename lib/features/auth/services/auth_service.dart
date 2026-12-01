@@ -1,0 +1,226 @@
+import 'dart:convert';
+import 'dart:math';
+
+import '../../../core/errors/app_exceptions.dart';
+import '../../../core/feature_gate/feature_gate_service.dart';
+import '../../../core/network/secure_storage_service.dart';
+import '../../../core/utils/id_generator.dart';
+import '../models/auth_models.dart';
+import '../repositories/interfaces/auth_repository.dart';
+
+class AuthService {
+  static const String _accessTokenKey = 'auth_access_token';
+  static const String _refreshTokenKey = 'auth_refresh_token';
+  static const String _userJsonKey = 'auth_user_json';
+  static const String _deviceIdKey = 'auth_device_id';
+  static const String _deviceSecretKey = 'auth_device_secret';
+  static const String _deviceReplacedKey = 'auth_device_replaced';
+
+  final AuthRepository repository;
+  final SecureStorageService storage;
+  final FeatureGateService featureGate;
+
+  AuthService({
+    required this.repository,
+    required this.storage,
+    required this.featureGate,
+  });
+
+  Future<String> getOrCreateDeviceId() async {
+    var existing = await storage.read(_deviceIdKey);
+    if (existing == null || existing.isEmpty) {
+      existing = IdGenerator.generate();
+      await storage.write(_deviceIdKey, existing);
+    }
+    return existing;
+  }
+
+  Future<String> getOrCreateDeviceSecret() async {
+    var existing = await storage.read(_deviceSecretKey);
+    if (existing == null || existing.isEmpty) {
+      final rng = Random.secure();
+      final bytes = List<int>.generate(32, (_) => rng.nextInt(256));
+      existing = base64Url.encode(bytes);
+      await storage.write(_deviceSecretKey, existing);
+    }
+    return existing;
+  }
+
+  Future<String?> getAccessToken() => storage.read(_accessTokenKey);
+  Future<String?> getRefreshToken() => storage.read(_refreshTokenKey);
+
+  Future<bool> isDeviceSessionReplaced() async {
+    return (await storage.read(_deviceReplacedKey)) == 'true';
+  }
+
+  Future<AppUser?> restoreSession() async {
+    final replaced = await isDeviceSessionReplaced();
+    featureGate.markDeviceReplaced(replaced);
+
+    final rawUser = await storage.read(_userJsonKey);
+    if (rawUser == null || rawUser.isEmpty) return null;
+
+    try {
+      final decoded = jsonDecode(rawUser) as Map<String, dynamic>;
+      final deviceId = await getOrCreateDeviceId();
+      return AppUser.fromJson(decoded, deviceId: deviceId);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<AuthLoginResult> signup({
+    required String email,
+    required String phone,
+    required String password,
+    required String displayName,
+    String deviceName = 'Mobile Device',
+    String platform = 'flutter',
+  }) async {
+    if (email.trim().isEmpty || !email.contains('@')) {
+      throw ValidationException('Please enter a valid email address.');
+    }
+    if (phone.trim().length < 10) {
+      throw ValidationException('Please enter a valid 10-digit phone number.');
+    }
+    if (password.length < 6) {
+      throw ValidationException('Password must be at least 6 characters.');
+    }
+    if (displayName.trim().isEmpty) {
+      throw ValidationException('Name cannot be empty.');
+    }
+
+    final deviceId = await getOrCreateDeviceId();
+    final deviceSecret = await getOrCreateDeviceSecret();
+    final result = await repository.signup(
+      email: email.trim(),
+      phone: phone.trim(),
+      password: password,
+      displayName: displayName.trim(),
+      deviceId: deviceId,
+      deviceName: deviceName,
+      platform: platform,
+      deviceSecret: deviceSecret,
+    );
+    await _persistSession(result);
+    return result;
+  }
+
+  Future<AuthLoginResult> login({
+    required String emailOrPhone,
+    required String password,
+    bool forceTakeover = false,
+    String deviceName = 'Mobile Device',
+    String platform = 'flutter',
+  }) async {
+    if (emailOrPhone.trim().isEmpty) {
+      throw ValidationException('Email or phone number is required.');
+    }
+    if (password.isEmpty) {
+      throw ValidationException('Password is required.');
+    }
+
+    final deviceId = await getOrCreateDeviceId();
+    final deviceSecret = await getOrCreateDeviceSecret();
+    final result = await repository.login(
+      emailOrPhone: emailOrPhone.trim(),
+      password: password,
+      deviceId: deviceId,
+      deviceName: deviceName,
+      platform: platform,
+      deviceSecret: deviceSecret,
+      forceTakeover: forceTakeover,
+    );
+    if (!result.isConflict) {
+      await _persistSession(result);
+    }
+    return result;
+  }
+
+  Future<AppUser> setupShop({
+    required String businessName,
+    required String ownerName,
+    required String phone,
+    required String address,
+    required String services,
+    required String upiId,
+  }) async {
+    final deviceId = await getOrCreateDeviceId();
+    final result = await repository.setupShop(
+      businessName: businessName.trim(),
+      ownerName: ownerName.trim(),
+      phone: phone.trim(),
+      address: address.trim(),
+      services: services.trim(),
+      upiId: upiId.trim(),
+      deviceId: deviceId,
+    );
+    await _persistSession(result);
+    if (result.user == null) {
+      throw AuthException('Shop setup did not return user profile.');
+    }
+    return result.user!;
+  }
+
+  Future<String?> refreshSession() async {
+    final refreshToken = await storage.read(_refreshTokenKey);
+    if (refreshToken == null || refreshToken.isEmpty) return null;
+
+    final deviceId = await getOrCreateDeviceId();
+    final res = await repository.refresh(
+      refreshToken: refreshToken,
+      deviceId: deviceId,
+    );
+    await storage.write(_accessTokenKey, res.accessToken);
+    await storage.write(_refreshTokenKey, res.refreshToken);
+    await featureGate.saveEntitlementToken(res.entitlementToken);
+    await storage.delete(_deviceReplacedKey);
+    featureGate.markDeviceReplaced(false);
+    return res.accessToken;
+  }
+
+  /// Called when server returns `401 DEVICE_SESSION_REPLACED`.
+  /// Invalidates active tokens and marks device replaced without wiping SQLite.
+  Future<void> handleDeviceSessionReplaced() async {
+    await storage.delete(_accessTokenKey);
+    await storage.delete(_refreshTokenKey);
+    await storage.write(_deviceReplacedKey, 'true');
+    featureGate.markDeviceReplaced(true);
+  }
+
+  Future<void> logout({bool clearUser = true}) async {
+    final refreshToken = await storage.read(_refreshTokenKey);
+    if (refreshToken != null && refreshToken.isNotEmpty) {
+      try {
+        await repository.logout(refreshToken: refreshToken);
+      } catch (_) {
+        // Allow local logout even if server is unreachable
+      }
+    }
+    await storage.delete(_accessTokenKey);
+    await storage.delete(_refreshTokenKey);
+    await storage.delete(_deviceReplacedKey);
+    await featureGate.clearEntitlementToken();
+    featureGate.markDeviceReplaced(false);
+    if (clearUser) {
+      await storage.delete(_userJsonKey);
+    }
+  }
+
+  Future<void> _persistSession(AuthLoginResult result) async {
+    if (result.accessToken != null) {
+      await storage.write(_accessTokenKey, result.accessToken!);
+    }
+    if (result.refreshToken != null) {
+      await storage.write(_refreshTokenKey, result.refreshToken!);
+    }
+    if (result.entitlementToken != null) {
+      await featureGate.saveEntitlementToken(result.entitlementToken!);
+    }
+    if (result.user != null) {
+      await storage.write(_userJsonKey, jsonEncode(result.user!.toJson()));
+    }
+    await storage.delete(_deviceReplacedKey);
+    featureGate.markDeviceReplaced(false);
+  }
+}

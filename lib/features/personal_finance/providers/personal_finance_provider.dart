@@ -4,22 +4,26 @@ import '../../../core/di/providers.dart';
 import '../models/personal_finance_account.dart';
 import '../models/personal_finance_monthly_summary.dart';
 import '../models/personal_finance_transaction.dart';
+import '../repositories/api/api_personal_finance_account_repository.dart';
+import '../repositories/api/api_personal_finance_transaction_repository.dart';
 import '../repositories/interfaces/personal_finance_account_repository.dart';
 import '../repositories/interfaces/personal_finance_transaction_repository.dart';
-import '../repositories/sqlite/sqlite_personal_finance_account_repository.dart';
-import '../repositories/sqlite/sqlite_personal_finance_transaction_repository.dart';
 import '../services/personal_finance_service.dart';
 
 final personalFinanceAccountRepositoryProvider =
     Provider<PersonalFinanceAccountRepository>((ref) {
-      final database = ref.watch(appDatabaseProvider);
-      return SqlitePersonalFinanceAccountRepository(database);
+      return ApiPersonalFinanceAccountRepository(
+        apiClient: ref.watch(apiClientProvider),
+        connectivityService: ref.watch(connectivityServiceProvider),
+      );
     });
 
 final personalFinanceTransactionRepositoryProvider =
     Provider<PersonalFinanceTransactionRepository>((ref) {
-      final database = ref.watch(appDatabaseProvider);
-      return SqlitePersonalFinanceTransactionRepository(database);
+      return ApiPersonalFinanceTransactionRepository(
+        apiClient: ref.watch(apiClientProvider),
+        connectivityService: ref.watch(connectivityServiceProvider),
+      );
     });
 
 final personalFinanceServiceProvider = Provider<PersonalFinanceService>((ref) {

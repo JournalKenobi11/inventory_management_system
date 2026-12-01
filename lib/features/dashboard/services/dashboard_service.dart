@@ -167,7 +167,7 @@ class DashboardService {
     final salaryExpenses = salaryPayments
         .where(
           (payment) =>
-              payment.status.toLowerCase() == 'paid' &&
+              payment.isPaid &&
               _isDateInRange(payment.paymentDate, range),
         )
         .fold<double>(

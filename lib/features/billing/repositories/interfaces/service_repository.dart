@@ -17,7 +17,7 @@ abstract class ServiceRepository {
 
   Future<void> updateStatus(
     String serviceId,
-    String status,
+    ServiceStatus status,
   );
 
   Future<void> linkInvoice(

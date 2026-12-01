@@ -18,7 +18,7 @@ class SqliteSalaryPaymentRepository
             employeeId: payment.employeeId,
             amount: payment.amount,
             paymentDate: payment.paymentDate,
-            status: payment.status,
+            status: payment.status.wireValue,
           ),
         );
 
@@ -103,13 +103,13 @@ class SqliteSalaryPaymentRepository
   @override
   Future<void> updateStatus({
     required String paymentId,
-    required String status,
+    required SalaryPaymentStatus status,
   }) async {
     await (database.update(database.salaryPayments)
           ..where((tbl) => tbl.id.equals(paymentId)))
         .write(
       db.SalaryPaymentsCompanion(
-        status: Value(status),
+        status: Value(status.wireValue),
       ),
     );
   }
@@ -120,7 +120,7 @@ class SqliteSalaryPaymentRepository
       employeeId: row.employeeId,
       amount: row.amount,
       paymentDate: row.paymentDate,
-      status: row.status,
+      status: SalaryPaymentStatus.fromString(row.status),
     );
   }
 }

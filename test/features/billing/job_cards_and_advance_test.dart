@@ -1,5 +1,6 @@
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:inventory_management_system/core/database/drift_transaction_runner.dart';
 import 'package:inventory_management_system/database/app_database.dart'
     hide Customer;
 import 'package:inventory_management_system/features/billing/billing.dart';
@@ -34,7 +35,7 @@ void main() {
       invoiceRepo,
       customerService,
       partService,
-      database,
+      DriftTransactionRunner(database),
     );
   });
 
@@ -73,7 +74,7 @@ void main() {
 
       expect(jobCard.id, isNotEmpty);
       expect(jobCard.customerId, equals(customer.id));
-      expect(jobCard.status, equals('pending'));
+      expect(jobCard.status, equals(ServiceStatus.pending));
       expect(jobCard.isPending, isTrue);
       expect(jobCard.advanceAmount, equals(20000.0));
       expect(jobCard.advancePaymentMode, equals('UPI'));
@@ -113,6 +114,29 @@ void main() {
 
       final pendingAfterCancel = await billingService.getPendingJobCards();
       expect(pendingAfterCancel, isEmpty);
+
+      // Cancelled job card cannot be edited, re-cancelled, or billed
+      await expectLater(
+        () => billingService.cancelJobCard(jobCard.id),
+        throwsA(isA<Exception>()),
+      );
+      await expectLater(
+        () => billingService.updateJobCard(
+          serviceId: jobCard.id,
+          problemDesc: 'Should fail',
+          advanceAmount: 0,
+        ),
+        throwsA(isA<Exception>()),
+      );
+      await expectLater(
+        () => billingService.billService(
+          customerId: customer.id,
+          existingServiceId: jobCard.id,
+          problemDesc: 'Should fail',
+          partsUsed: const [],
+        ),
+        throwsA(isA<Exception>()),
+      );
     });
 
     test(
@@ -172,7 +196,7 @@ void main() {
       // 7. Invoice details verify linkage
       final details = await billingService.getInvoiceDetails(invoice.id);
       expect(details.service.id, equals(jobCard.id));
-      expect(details.service.status, equals('completed'));
+      expect(details.service.status, equals(ServiceStatus.completed));
       expect(details.service.invoiceId, equals(invoice.id));
       expect(details.invoice.advanceAmount, equals(20000.0));
       expect(details.invoice.balanceDue, equals(2500.0));

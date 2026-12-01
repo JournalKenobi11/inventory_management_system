@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/di/providers.dart';
 import '../../customers/providers/customer_provider.dart';
 import '../../parts/providers/part_provider.dart';
+import '../../sync/sync.dart';
 import '../models/invoice.dart';
 import '../models/invoice_details.dart';
 import '../models/service_part.dart';
@@ -41,7 +42,8 @@ final invoiceRepositoryProvider =
 
 final billingServiceProvider =
     Provider<BillingService>((ref) {
-  final database = ref.watch(appDatabaseProvider);
+  final syncRepo = ref.watch(syncRepositoryProvider);
+  final syncService = ref.watch(syncServiceProvider);
 
   return BillingService(
     ref.watch(serviceRepositoryProvider),
@@ -49,7 +51,21 @@ final billingServiceProvider =
     ref.watch(invoiceRepositoryProvider),
     ref.watch(customerServiceProvider),
     ref.watch(partServiceProvider),
-    database,
+    ref.watch(transactionRunnerProvider),
+    ({
+      required String entityType,
+      required String entityId,
+      required String operation,
+      required Map<String, dynamic> payload,
+    }) async {
+      await syncRepo.enqueueMutation(
+        entityType: entityType,
+        entityId: entityId,
+        operation: operation,
+        payload: payload,
+      );
+      syncService.scheduleDebouncedSync();
+    },
   );
 });
 

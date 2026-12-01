@@ -136,7 +136,7 @@ class ReportService {
     }
 
     final totalSalaryExpenses = salaryPayments
-        .where((p) => p.status.toLowerCase() == 'paid')
+        .where((p) => p.isPaid)
         .fold<double>(0.0, (sum, p) => sum + p.amount);
 
     final totalExpenses = totalBusiness + totalSalaryExpenses;
@@ -368,7 +368,7 @@ class ReportService {
     final employeeCountMap = <String, int>{};
 
     for (final p in payments) {
-      final isPaid = p.status.toLowerCase() == 'paid';
+      final isPaid = p.isPaid;
       if (isPaid) {
         totalPaid += p.amount;
         employeePaidMap[p.employeeId] =

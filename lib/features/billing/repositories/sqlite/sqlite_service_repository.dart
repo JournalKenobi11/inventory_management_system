@@ -29,7 +29,7 @@ class SqliteServiceRepository implements ServiceRepository {
             labourEntries: service.labourEntriesJson == null
                 ? const Value.absent()
                 : Value(service.labourEntriesJson!),
-            status: Value(service.status),
+            status: Value(service.status.wireValue),
             advanceAmount: Value(service.advanceAmount),
             advancePaymentMode: service.advancePaymentMode == null
                 ? const Value.absent()
@@ -60,7 +60,7 @@ class SqliteServiceRepository implements ServiceRepository {
         labourEntries: service.labourEntriesJson == null
             ? const Value.absent()
             : Value(service.labourEntriesJson!),
-        status: Value(service.status),
+        status: Value(service.status.wireValue),
         advanceAmount: Value(service.advanceAmount),
         advancePaymentMode: service.advancePaymentMode == null
             ? const Value.absent()
@@ -162,13 +162,13 @@ class SqliteServiceRepository implements ServiceRepository {
   @override
   Future<void> updateStatus(
     String serviceId,
-    String status,
+    ServiceStatus status,
   ) async {
     await (database.update(database.serviceJobs)
           ..where((tbl) => tbl.id.equals(serviceId)))
         .write(
       db.ServiceJobsCompanion(
-        status: Value(status),
+        status: Value(status.wireValue),
       ),
     );
   }
@@ -185,7 +185,7 @@ class SqliteServiceRepository implements ServiceRepository {
         .write(
       db.ServiceJobsCompanion(
         invoiceId: Value(invoiceId),
-        status: const Value('completed'),
+        status: Value(ServiceStatus.completed.wireValue),
       ),
     );
   }
@@ -200,7 +200,7 @@ class SqliteServiceRepository implements ServiceRepository {
       invoiceId: row.invoiceId,
       serviceReport: row.serviceReport,
       labourEntriesJson: row.labourEntries,
-      status: row.status,
+      status: ServiceStatus.fromString(row.status),
       advanceAmount: row.advanceAmount,
       advancePaymentMode: row.advancePaymentMode,
       advanceNotes: row.advanceNotes,

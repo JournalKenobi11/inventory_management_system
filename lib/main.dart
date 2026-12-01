@@ -2,22 +2,26 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'core/widgets/animated_app_drawer.dart';
+import 'features/auth/auth.dart';
 import 'features/billing/billing.dart';
 import 'features/customers/customers.dart';
 import 'features/dashboard/dashboard.dart';
 import 'features/parts/parts.dart';
 import 'features/reports/reports.dart';
+import 'features/sync/sync.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
   runApp(const ProviderScope(child: InventoryManagementApp()));
 }
 
-class InventoryManagementApp extends StatelessWidget {
+class InventoryManagementApp extends ConsumerWidget {
   const InventoryManagementApp({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final authAsync = ref.watch(authStateProvider);
+
     return MaterialApp(
       title: 'Garage & Inventory Management',
       debugShowCheckedModeBanner: false,
@@ -32,20 +36,70 @@ class InventoryManagementApp extends StatelessWidget {
           },
         ),
       ),
-      home: const MainNavigationShell(),
+      home: authAsync.when(
+        loading: () => const Scaffold(
+          body: Center(child: CircularProgressIndicator()),
+        ),
+        error: (_, __) => const LoginScreen(),
+        data: (sessionState) {
+          return switch (sessionState) {
+            SessionStrandedOutboxLocked(:final unsyncedCount) =>
+              StrandedOutboxRecoveryScreen(unsyncedCount: unsyncedCount),
+            SessionUnauthenticated() => const LoginScreen(),
+            SessionNeedsShopSetup() => const ShopSetupScreen(),
+            SessionReadOnlyGraceExpired() =>
+              const MainNavigationShell(isReadOnly: true),
+            SessionActiveWritable() =>
+              const MainNavigationShell(isReadOnly: false),
+          };
+        },
+      ),
     );
   }
 }
 
-class MainNavigationShell extends StatefulWidget {
-  const MainNavigationShell({super.key});
+class MainNavigationShell extends ConsumerStatefulWidget {
+  final bool isReadOnly;
+
+  const MainNavigationShell({
+    super.key,
+    this.isReadOnly = false,
+  });
 
   @override
-  State<MainNavigationShell> createState() => _MainNavigationShellState();
+  ConsumerState<MainNavigationShell> createState() =>
+      _MainNavigationShellState();
 }
 
-class _MainNavigationShellState extends State<MainNavigationShell> {
+class _MainNavigationShellState extends ConsumerState<MainNavigationShell>
+    with WidgetsBindingObserver {
   int _currentIndex = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    Future.microtask(() {
+      if (mounted) {
+        ref.read(syncServiceProvider).startAutoSync();
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      ref.read(syncServiceProvider).scheduleDebouncedSync(
+            delay: const Duration(milliseconds: 500),
+          );
+    }
+  }
 
   final List<Widget> _screens = const [
     DashboardScreen(),
@@ -60,79 +114,100 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
     final screenWidth = MediaQuery.sizeOf(context).width;
     final useNavigationRail = screenWidth >= 720;
 
+    final bodyContent = useNavigationRail
+        ? SafeArea(
+            child: Row(
+              children: [
+                NavigationRail(
+                  selectedIndex: _currentIndex,
+                  onDestinationSelected: (idx) =>
+                      setState(() => _currentIndex = idx),
+                  labelType: NavigationRailLabelType.all,
+                  leading: Builder(
+                    builder: (ctx) => IconButton(
+                      icon: const Icon(Icons.menu),
+                      tooltip: 'Menu',
+                      onPressed: () => Scaffold.of(ctx).openDrawer(),
+                    ),
+                  ),
+                  destinations: const [
+                    NavigationRailDestination(
+                      icon: Icon(Icons.dashboard_outlined),
+                      selectedIcon: Icon(Icons.dashboard_rounded),
+                      label: Text('Dashboard'),
+                    ),
+                    NavigationRailDestination(
+                      icon: Icon(Icons.point_of_sale_outlined),
+                      selectedIcon: Icon(Icons.point_of_sale_rounded),
+                      label: Text('Billing'),
+                    ),
+                    NavigationRailDestination(
+                      icon: Icon(Icons.inventory_2_outlined),
+                      selectedIcon: Icon(Icons.inventory_2_rounded),
+                      label: Text('Inventory'),
+                    ),
+                    NavigationRailDestination(
+                      icon: Icon(Icons.people_alt_outlined),
+                      selectedIcon: Icon(Icons.people_alt_rounded),
+                      label: Text('Customers'),
+                    ),
+                    NavigationRailDestination(
+                      icon: Icon(Icons.analytics_outlined),
+                      selectedIcon: Icon(Icons.analytics_rounded),
+                      label: Text('Reports'),
+                    ),
+                  ],
+                ),
+                const VerticalDivider(thickness: 1, width: 1),
+                Expanded(
+                  child: AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 200),
+                    switchInCurve: Curves.easeOutCubic,
+                    switchOutCurve: Curves.easeInCubic,
+                    child: KeyedSubtree(
+                      key: ValueKey<int>(_currentIndex),
+                      child: _screens[_currentIndex],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          )
+        : AnimatedSwitcher(
+            duration: const Duration(milliseconds: 200),
+            switchInCurve: Curves.easeOutCubic,
+            switchOutCurve: Curves.easeInCubic,
+            child: KeyedSubtree(
+              key: ValueKey<int>(_currentIndex),
+              child: _screens[_currentIndex],
+            ),
+          );
+
     return Scaffold(
       drawer: AnimatedAppDrawer(
         currentIndex: _currentIndex,
         onNavigate: (idx) => setState(() => _currentIndex = idx),
       ),
-      body: useNavigationRail
-          ? SafeArea(
-              child: Row(
-                children: [
-                  NavigationRail(
-                    selectedIndex: _currentIndex,
-                    onDestinationSelected: (idx) =>
-                        setState(() => _currentIndex = idx),
-                    labelType: NavigationRailLabelType.all,
-                    leading: Builder(
-                      builder: (ctx) => IconButton(
-                        icon: const Icon(Icons.menu),
-                        tooltip: 'Menu',
-                        onPressed: () => Scaffold.of(ctx).openDrawer(),
-                      ),
-                    ),
-                    destinations: const [
-                      NavigationRailDestination(
-                        icon: Icon(Icons.dashboard_outlined),
-                        selectedIcon: Icon(Icons.dashboard_rounded),
-                        label: Text('Dashboard'),
-                      ),
-                      NavigationRailDestination(
-                        icon: Icon(Icons.point_of_sale_outlined),
-                        selectedIcon: Icon(Icons.point_of_sale_rounded),
-                        label: Text('Billing'),
-                      ),
-                      NavigationRailDestination(
-                        icon: Icon(Icons.inventory_2_outlined),
-                        selectedIcon: Icon(Icons.inventory_2_rounded),
-                        label: Text('Inventory'),
-                      ),
-                      NavigationRailDestination(
-                        icon: Icon(Icons.people_alt_outlined),
-                        selectedIcon: Icon(Icons.people_alt_rounded),
-                        label: Text('Customers'),
-                      ),
-                      NavigationRailDestination(
-                        icon: Icon(Icons.analytics_outlined),
-                        selectedIcon: Icon(Icons.analytics_rounded),
-                        label: Text('Reports'),
-                      ),
-                    ],
-                  ),
-                  const VerticalDivider(thickness: 1, width: 1),
-                  Expanded(
-                    child: AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 200),
-                      switchInCurve: Curves.easeOutCubic,
-                      switchOutCurve: Curves.easeInCubic,
-                      child: KeyedSubtree(
-                        key: ValueKey<int>(_currentIndex),
-                        child: _screens[_currentIndex],
-                      ),
-                    ),
-                  ),
-                ],
+      body: Column(
+        children: [
+          if (widget.isReadOnly)
+            MaterialBanner(
+              content: const Text(
+                'Read-only mode: 24-hour offline verification expired. Connect to internet to verify and resume editing.',
               ),
-            )
-          : AnimatedSwitcher(
-              duration: const Duration(milliseconds: 200),
-              switchInCurve: Curves.easeOutCubic,
-              switchOutCurve: Curves.easeInCubic,
-              child: KeyedSubtree(
-                key: ValueKey<int>(_currentIndex),
-                child: _screens[_currentIndex],
-              ),
+              leading: const Icon(Icons.lock_clock_outlined),
+              actions: [
+                TextButton(
+                  onPressed: () => ref
+                      .read(authStateProvider.notifier)
+                      .refreshEntitlement(),
+                  child: const Text('Verify Now'),
+                ),
+              ],
             ),
+          Expanded(child: bodyContent),
+        ],
+      ),
       bottomNavigationBar: useNavigationRail
           ? null
           : NavigationBar(

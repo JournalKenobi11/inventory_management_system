@@ -1,6 +1,7 @@
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:inventory_management_system/core/database/drift_transaction_runner.dart';
 import 'package:inventory_management_system/core/errors/app_exceptions.dart';
 import 'package:inventory_management_system/database/app_database.dart' hide Attendance;
 import 'package:inventory_management_system/features/billing/billing.dart';
@@ -53,7 +54,7 @@ void main() {
       invoiceRepo,
       customerService,
       partService,
-      database,
+      DriftTransactionRunner(database),
     );
     expenseService = ExpenseService(expenseRepo);
     salaryService = SalaryService(employeeRepo, salaryPaymentRepo, attendanceRepo);
@@ -106,7 +107,7 @@ void main() {
     final payment = await salaryService.recordPayment(
       employeeId: emp.id,
       amount: 6000.0,
-      status: 'paid',
+      status: SalaryPaymentStatus.paid,
     );
 
     // 2. Export database to JSON

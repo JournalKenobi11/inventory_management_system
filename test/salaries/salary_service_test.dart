@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:inventory_management_system/core/errors/app_exceptions.dart';
 import 'package:inventory_management_system/database/app_database.dart';
+import 'package:inventory_management_system/features/salaries/models/salary_payment.dart';
 import 'package:inventory_management_system/features/salaries/repositories/sqlite/sqlite_employee_repository.dart';
 import 'package:inventory_management_system/features/salaries/repositories/sqlite/sqlite_salary_payment_repository.dart';
 import 'package:inventory_management_system/features/salaries/services/salary_service.dart';
@@ -87,12 +88,12 @@ void main() {
         await service.recordPayment(
       employeeId: employee.id,
       amount: 10000,
-      status: 'paid',
+      status: SalaryPaymentStatus.paid,
     );
 
     expect(payment.employeeId, equals(employee.id));
     expect(payment.amount, equals(10000));
-    expect(payment.status, equals('paid'));
+    expect(payment.status, equals(SalaryPaymentStatus.paid));
     expect(
       DateTime.tryParse(payment.paymentDate),
       isNotNull,
@@ -110,10 +111,10 @@ void main() {
         await service.recordPayment(
       employeeId: employee.id,
       amount: 15000,
-      status: 'pending',
+      status: SalaryPaymentStatus.pending,
     );
 
-    expect(payment.status, equals('pending'));
+    expect(payment.status, equals(SalaryPaymentStatus.pending));
   });
 
   test('rejects unknown employee payment', () async {
@@ -142,18 +143,23 @@ void main() {
     );
   });
 
-  test('rejects invalid payment status', () async {
+  test('prevents reverting paid payment back to pending', () async {
     final employee =
         await service.createEmployee(
       name: 'Raj',
       monthlySalary: 25000,
     );
 
+    final payment = await service.recordPayment(
+      employeeId: employee.id,
+      amount: 10000,
+      status: SalaryPaymentStatus.paid,
+    );
+
     expect(
-      () => service.recordPayment(
-        employeeId: employee.id,
-        amount: 10000,
-        status: 'unknown',
+      () => service.markPaymentStatus(
+        paymentId: payment.id,
+        status: SalaryPaymentStatus.pending,
       ),
       throwsA(isA<ValidationException>()),
     );
@@ -170,18 +176,18 @@ void main() {
         await service.recordPayment(
       employeeId: employee.id,
       amount: 10000,
-      status: 'pending',
+      status: SalaryPaymentStatus.pending,
     );
 
     await service.markPaymentStatus(
       paymentId: payment.id,
-      status: 'paid',
+      status: SalaryPaymentStatus.paid,
     );
 
     final updated =
         await paymentRepository.getById(payment.id);
 
-    expect(updated!.status, equals('paid'));
+    expect(updated!.status, equals(SalaryPaymentStatus.paid));
   });
 
   test('calculates amount owed this month', () async {
@@ -194,7 +200,7 @@ void main() {
     await service.recordPayment(
       employeeId: employee.id,
       amount: 10000,
-      status: 'paid',
+      status: SalaryPaymentStatus.paid,
     );
 
     final owed =
@@ -215,7 +221,7 @@ void main() {
     await service.recordPayment(
       employeeId: employee.id,
       amount: 10000,
-      status: 'pending',
+      status: SalaryPaymentStatus.pending,
     );
 
     final owed =
@@ -236,7 +242,7 @@ void main() {
     await service.recordPayment(
       employeeId: employee.id,
       amount: 30000,
-      status: 'paid',
+      status: SalaryPaymentStatus.paid,
     );
 
     final owed =

@@ -1,0 +1,144 @@
+import '../../../../core/errors/app_exceptions.dart';
+import '../../../../core/network/api_client.dart';
+import '../../models/auth_models.dart';
+import '../interfaces/auth_repository.dart';
+
+class ApiAuthRepository implements AuthRepository {
+  final ApiClient apiClient;
+
+  ApiAuthRepository(this.apiClient);
+
+  @override
+  Future<AuthLoginResult> signup({
+    required String email,
+    required String phone,
+    required String password,
+    required String displayName,
+    required String deviceId,
+    required String deviceName,
+    required String platform,
+    required String deviceSecret,
+  }) async {
+    final res = await apiClient.post(
+      '/auth/signup',
+      authenticated: false,
+      body: {
+        'email': email,
+        'phone': phone,
+        'password': password,
+        'display_name': displayName,
+        'device_id': deviceId,
+        'device_name': deviceName,
+        'platform': platform,
+        'device_secret': deviceSecret,
+      },
+    );
+    return _parseLoginResult(res, deviceId: deviceId);
+  }
+
+  @override
+  Future<AuthLoginResult> login({
+    required String emailOrPhone,
+    required String password,
+    required String deviceId,
+    required String deviceName,
+    required String platform,
+    required String deviceSecret,
+    bool forceTakeover = false,
+  }) async {
+    try {
+      final res = await apiClient.post(
+        '/auth/login',
+        authenticated: false,
+        body: {
+          'email_or_phone': emailOrPhone,
+          'password': password,
+          'device_id': deviceId,
+          'device_name': deviceName,
+          'platform': platform,
+          'device_secret': deviceSecret,
+          'force_takeover': forceTakeover,
+        },
+      );
+      return _parseLoginResult(res, deviceId: deviceId);
+    } on ApiException catch (e) {
+      if (e.statusCode == 409 && e.code == 'ACTIVE_DEVICE_CONFLICT') {
+        final details = e.details ?? const <String, dynamic>{};
+        return AuthLoginResult(
+          conflict: ActiveDeviceConflict(
+            activeDeviceName:
+                details['active_device_name'] as String? ?? 'Previous Device',
+            lastSeenAt: details['last_seen_at'] as String?,
+            message: e.message,
+          ),
+        );
+      }
+      rethrow;
+    }
+  }
+
+  @override
+  Future<AuthRefreshResult> refresh({
+    required String refreshToken,
+    required String deviceId,
+  }) async {
+    final res = await apiClient.post(
+      '/auth/refresh',
+      authenticated: false,
+      body: {
+        'refresh_token': refreshToken,
+        'device_id': deviceId,
+      },
+    );
+    return AuthRefreshResult(
+      accessToken: res['access_token'] as String,
+      refreshToken: res['refresh_token'] as String,
+      entitlementToken: res['entitlement_token'] as String,
+    );
+  }
+
+  @override
+  Future<void> logout({required String refreshToken}) async {
+    await apiClient.post(
+      '/auth/logout',
+      body: {'refresh_token': refreshToken},
+    );
+  }
+
+  @override
+  Future<AuthLoginResult> setupShop({
+    required String businessName,
+    required String ownerName,
+    required String phone,
+    required String address,
+    required String services,
+    required String upiId,
+    required String deviceId,
+  }) async {
+    final res = await apiClient.post(
+      '/shop/setup',
+      body: {
+        'business_name': businessName,
+        'owner_name': ownerName,
+        'phone': phone,
+        'address': address,
+        'services': services,
+        'upi_id': upiId,
+      },
+    );
+    return _parseLoginResult(res, deviceId: deviceId);
+  }
+
+  AuthLoginResult _parseLoginResult(
+    Map<String, dynamic> res, {
+    required String deviceId,
+  }) {
+    final userMap = res['user'] as Map<String, dynamic>? ?? const {};
+    return AuthLoginResult(
+      user: AppUser.fromJson(userMap, deviceId: deviceId),
+      accessToken: res['access_token'] as String?,
+      refreshToken: res['refresh_token'] as String?,
+      entitlementToken: res['entitlement_token'] as String?,
+    );
+  }
+}

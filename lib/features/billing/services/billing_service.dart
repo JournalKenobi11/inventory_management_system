@@ -1,9 +1,9 @@
 import 'dart:convert';
 
+import '../../../core/database/transaction_runner.dart';
 import '../../../core/errors/app_exceptions.dart';
 import '../../../core/utils/date_utils.dart';
 import '../../../core/utils/id_generator.dart';
-import '../../../database/app_database.dart' as db;
 import '../../customers/customers.dart';
 import '../../parts/parts.dart';
 import '../models/customer_service_reminder.dart';
@@ -22,7 +22,8 @@ class BillingService {
   final InvoiceRepository invoiceRepository;
   final CustomerService customerService;
   final PartService partService;
-  final db.AppDatabase database;
+  final TransactionRunner transactionRunner;
+  final OutboxMutationRecorder? recordMutation;
 
   BillingService(
     this.serviceRepository,
@@ -30,8 +31,9 @@ class BillingService {
     this.invoiceRepository,
     this.customerService,
     this.partService,
-    this.database,
-  );
+    this.transactionRunner, [
+    this.recordMutation,
+  ]);
 
   Future<Service> createJobCard({
     required String customerId,
@@ -64,7 +66,7 @@ class BillingService {
       problemDesc: cleanProblemDesc,
       labourCharge: 0.0,
       serviceDate: AppDateUtils.nowIso(),
-      status: 'pending',
+      status: ServiceStatus.pending,
       advanceAmount: advanceAmount,
       advancePaymentMode: advancePaymentMode?.trim().isEmpty == true
           ? null
@@ -90,12 +92,14 @@ class BillingService {
     if (service == null) {
       throw NotFoundException('Service', serviceId);
     }
-    if (service.invoiceId != null) {
+    if (!service.canCancel) {
       throw ValidationException(
-        'Cannot cancel a service that has already been billed.',
+        service.invoiceId != null
+            ? 'Cannot cancel a service that has already been billed.'
+            : 'Cannot cancel a job card in "${service.status.wireValue}" state.',
       );
     }
-    await serviceRepository.updateStatus(serviceId, 'cancelled');
+    await serviceRepository.updateStatus(serviceId, ServiceStatus.cancelled);
   }
 
   Future<Service> updateJobCard({
@@ -117,9 +121,11 @@ class BillingService {
     if (service == null) {
       throw NotFoundException('Service', serviceId);
     }
-    if (service.invoiceId != null) {
+    if (!service.canEditJobCard) {
       throw ValidationException(
-        'Cannot edit a work order that has already been billed.',
+        service.invoiceId != null
+            ? 'Cannot edit a work order that has already been billed.'
+            : 'Cannot edit a job card in "${service.status.wireValue}" state.',
       );
     }
 
@@ -191,7 +197,7 @@ class BillingService {
 
     final normalizedParts = _normalizeParts(partsUsed);
 
-    return database.transaction(() async {
+    return transactionRunner.run(() async {
       // ------------------------------------------------------------
       // 1. Verify customer
       // ------------------------------------------------------------
@@ -254,9 +260,11 @@ class BillingService {
         if (existingService == null) {
           throw NotFoundException('Service', existingServiceId);
         }
-        if (existingService.invoiceId != null) {
+        if (!existingService.canBill) {
           throw ValidationException(
-            'This job card has already been billed.',
+            existingService.invoiceId != null
+                ? 'This job card has already been billed.'
+                : 'Cannot bill a job card in "${existingService.status.wireValue}" state.',
           );
         }
         serviceId = existingService.id;
@@ -271,7 +279,7 @@ class BillingService {
           labourEntriesJson: labourEntries != null && labourEntries.isNotEmpty
               ? jsonEncode(labourEntries.map((e) => e.toJson()).toList())
               : null,
-          status: 'completed',
+          status: ServiceStatus.completed,
           advanceAmount: effectiveAdvance,
         );
         await serviceRepository.update(updatedService);
@@ -291,7 +299,7 @@ class BillingService {
           labourEntriesJson: labourEntries != null && labourEntries.isNotEmpty
               ? jsonEncode(labourEntries.map((e) => e.toJson()).toList())
               : null,
-          status: 'completed',
+          status: ServiceStatus.completed,
           advanceAmount: effectiveAdvance,
         );
 
@@ -368,13 +376,28 @@ class BillingService {
       }
 
       // ------------------------------------------------------------
-      // 8. Link invoice back to service
+      // 8. Link invoice back to service & record atomic outbox bundle
       // ------------------------------------------------------------
 
       await serviceRepository.linkInvoice(
         serviceId,
         createdInvoice.id,
       );
+
+      if (recordMutation != null) {
+        final finalService = await serviceRepository.getById(serviceId);
+        final createdParts = await servicePartRepository.getByServiceId(serviceId);
+        await recordMutation!(
+          entityType: 'bill_bundle',
+          entityId: createdInvoice.id,
+          operation: 'BILL_CREATED',
+          payload: {
+            if (finalService != null) 'service': finalService.toJson(),
+            'invoice': createdInvoice.toJson(),
+            'serviceParts': createdParts.map((sp) => sp.toJson()).toList(),
+          },
+        );
+      }
 
       return createdInvoice;
     });
@@ -428,6 +451,11 @@ class BillingService {
     if (service == null) {
       throw NotFoundException('Service', invoice.serviceId);
     }
+    if (!service.canEditBill) {
+      throw ValidationException(
+        'Cannot edit bill for service in "${service.status.wireValue}" state.',
+      );
+    }
 
     final Customer? customer =
         await customerService.getCustomer(cleanCustomerId);
@@ -437,7 +465,7 @@ class BillingService {
 
     final normalizedNewParts = _normalizeParts(partsUsed);
 
-    return database.transaction(() async {
+    return transactionRunner.run(() async {
       // 1. Restore previous stock for existing parts on this bill
       final oldServiceParts =
           await servicePartRepository.getByServiceId(service.id);
@@ -532,6 +560,22 @@ class BillingService {
       );
       await invoiceRepository.update(updatedInvoice);
 
+      if (recordMutation != null) {
+        final replacementParts =
+            await servicePartRepository.getByServiceId(service.id);
+        await recordMutation!(
+          entityType: 'bill_bundle',
+          entityId: updatedInvoice.id,
+          operation: 'BILL_UPDATED',
+          payload: {
+            'service': updatedService.toJson(),
+            'invoice': updatedInvoice.toJson(),
+            'serviceParts':
+                replacementParts.map((sp) => sp.toJson()).toList(),
+          },
+        );
+      }
+
       return InvoiceDetails(
         invoice: updatedInvoice,
         service: updatedService,
@@ -599,6 +643,11 @@ class BillingService {
     final service = await serviceRepository.getById(invoice.serviceId);
     if (service == null) {
       throw NotFoundException('Service', invoice.serviceId);
+    }
+    if (!service.canEditBill) {
+      throw ValidationException(
+        'Cannot edit bill for service in "${service.status.wireValue}" state.',
+      );
     }
 
     final customer = await customerService.getCustomer(service.customerId);

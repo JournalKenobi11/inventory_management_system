@@ -1,14 +1,20 @@
 import '../models/expense.dart';
 import '../repositories/interfaces/expense_repository.dart';
 import '../../../core/errors/app_exceptions.dart';
+import '../../../core/network/connectivity_service.dart';
 import '../../../core/utils/id_generator.dart';
 import '../../personal_finance/personal_finance.dart';
 
 class ExpenseService {
   final ExpenseRepository repository;
   final PersonalFinanceService? personalFinanceService;
+  final ConnectivityService? connectivityService;
 
-  ExpenseService(this.repository, [this.personalFinanceService]);
+  ExpenseService(
+    this.repository, [
+    this.personalFinanceService,
+    this.connectivityService,
+  ]);
 
   Future<Expense> createExpense({
     required String category,
@@ -30,6 +36,14 @@ class ExpenseService {
       );
     }
 
+    if (isPersonal &&
+        connectivityService != null &&
+        !await connectivityService!.isOnline()) {
+      throw NetworkRequiredException(
+        'Personal expenses require an active internet connection.',
+      );
+    }
+
     final trimmedNote = note?.trim();
 
     final expense = Expense(
@@ -43,21 +57,17 @@ class ExpenseService {
       entryDate: DateTime.now().toIso8601String(),
     );
 
-    await repository.create(expense);
-
     if (isPersonal && personalFinanceService != null) {
-      try {
-        await personalFinanceService!.addTransaction(
-          type: 'debit',
-          amount: amount,
-          category: trimmedCategory,
-          note: trimmedNote,
-          payee: 'Personal Expense',
-        );
-      } catch (_) {
-        // Log/tolerate if personal finance posting fails so expense is preserved
-      }
+      await personalFinanceService!.addTransaction(
+        type: 'debit',
+        amount: amount,
+        category: trimmedCategory,
+        note: trimmedNote,
+        payee: 'Personal Expense',
+      );
     }
+
+    await repository.create(expense);
 
     return expense;
   }

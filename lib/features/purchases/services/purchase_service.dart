@@ -1,6 +1,6 @@
+import '../../../core/database/transaction_runner.dart';
 import '../../../core/errors/app_exceptions.dart';
 import '../../../core/utils/id_generator.dart';
-import '../../../database/app_database.dart' hide Purchase;
 import '../../parts/services/part_service.dart';
 import '../models/purchase.dart';
 import '../repositories/interfaces/purchase_repository.dart';
@@ -8,13 +8,15 @@ import '../repositories/interfaces/purchase_repository.dart';
 class PurchaseService {
   final PurchaseRepository purchaseRepository;
   final PartService partService;
-  final AppDatabase database;
+  final TransactionRunner transactionRunner;
+  final OutboxMutationRecorder? recordMutation;
 
   PurchaseService(
     this.purchaseRepository,
     this.partService,
-    this.database,
-  );
+    this.transactionRunner, [
+    this.recordMutation,
+  ]);
 
   Future<Purchase> recordPurchase({
     required String partId,
@@ -51,7 +53,7 @@ class PurchaseService {
       purchaseDate: DateTime.now().toIso8601String(),
     );
 
-    return database.transaction(() async {
+    return transactionRunner.run(() async {
       final createdPurchase =
           await purchaseRepository.create(purchase);
 
@@ -62,6 +64,15 @@ class PurchaseService {
         referenceId: createdPurchase.id,
         notes: 'Stock purchase @ ₹${price.toStringAsFixed(2)}',
       );
+
+      if (recordMutation != null) {
+        await recordMutation!(
+          entityType: 'purchase',
+          entityId: createdPurchase.id,
+          operation: 'upsert',
+          payload: createdPurchase.toJson(),
+        );
+      }
 
       return createdPurchase;
     });

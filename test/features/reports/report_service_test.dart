@@ -1,6 +1,7 @@
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:inventory_management_system/core/database/drift_transaction_runner.dart';
 import 'package:inventory_management_system/database/app_database.dart';
 import 'package:inventory_management_system/features/billing/billing.dart';
 import 'package:inventory_management_system/features/billing/repositories/sqlite/sqlite_invoice_repository.dart';
@@ -50,11 +51,11 @@ void main() {
       invoiceRepo,
       customerService,
       partService,
-      database,
+      DriftTransactionRunner(database),
     );
     expenseService = ExpenseService(expenseRepo);
     salaryService = SalaryService(employeeRepo, salaryPaymentRepo);
-    purchaseService = PurchaseService(purchaseRepo, partService, database);
+    purchaseService = PurchaseService(purchaseRepo, partService, DriftTransactionRunner(database));
 
     reportService = ReportService(
       billingService: billingService,
@@ -150,12 +151,12 @@ void main() {
     await salaryService.recordPayment(
       employeeId: emp.id,
       amount: 400.0,
-      status: 'paid',
+      status: SalaryPaymentStatus.paid,
     );
     await salaryService.recordPayment(
       employeeId: emp.id,
       amount: 200.0,
-      status: 'pending',
+      status: SalaryPaymentStatus.pending,
     );
 
     // Generate comprehensive report

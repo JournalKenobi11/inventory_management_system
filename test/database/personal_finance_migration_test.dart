@@ -6,12 +6,18 @@ import 'package:inventory_management_system/database/app_database.dart';
 void main() {
   group('Database Migration Safety', () {
     test(
-      'fresh database has schemaVersion 7 and seeds default owner account and shop settings',
+      'fresh database has schemaVersion 8 and seeds default owner account and shop settings',
       () async {
         final db = AppDatabase.forTesting(NativeDatabase.memory());
         addTearDown(db.close);
 
-        expect(db.schemaVersion, equals(7));
+        expect(db.schemaVersion, equals(8));
+
+        // Verify sync tables exist
+        final outbox = await db.select(db.syncOutbox).get();
+        expect(outbox, isEmpty);
+        final syncState = await db.select(db.syncState).get();
+        expect(syncState, isEmpty);
 
         // Verify all tables exist and default account is present
         final accounts = await db.select(db.personalFinanceAccounts).get();

@@ -1,24 +1,42 @@
+enum SalaryPaymentStatus {
+  pending('pending'),
+  paid('paid');
+
+  final String wireValue;
+  const SalaryPaymentStatus(this.wireValue);
+
+  static SalaryPaymentStatus fromString(String? value) {
+    return switch (value?.trim().toLowerCase()) {
+      'pending' => SalaryPaymentStatus.pending,
+      _ => SalaryPaymentStatus.paid,
+    };
+  }
+}
+
 class SalaryPayment {
   final String id;
   final String employeeId;
   final double amount;
   final String paymentDate;
-  final String status;
+  final SalaryPaymentStatus status;
 
   const SalaryPayment({
     required this.id,
     required this.employeeId,
     required this.amount,
     required this.paymentDate,
-    required this.status,
+    this.status = SalaryPaymentStatus.paid,
   });
+
+  bool get isPaid => status == SalaryPaymentStatus.paid;
+  bool get isPending => status == SalaryPaymentStatus.pending;
 
   SalaryPayment copyWith({
     String? id,
     String? employeeId,
     double? amount,
     String? paymentDate,
-    String? status,
+    SalaryPaymentStatus? status,
   }) {
     return SalaryPayment(
       id: id ?? this.id,
@@ -35,7 +53,7 @@ class SalaryPayment {
       'employeeId': employeeId,
       'amount': amount,
       'paymentDate': paymentDate,
-      'status': status,
+      'status': status.wireValue,
     };
   }
 
@@ -45,7 +63,7 @@ class SalaryPayment {
       employeeId: json['employeeId'] as String,
       amount: (json['amount'] as num).toDouble(),
       paymentDate: json['paymentDate'] as String,
-      status: json['status'] as String,
+      status: SalaryPaymentStatus.fromString(json['status'] as String?),
     );
   }
 
@@ -79,7 +97,7 @@ class SalaryPayment {
         'employeeId: $employeeId, '
         'amount: $amount, '
         'paymentDate: $paymentDate, '
-        'status: $status'
+        'status: ${status.wireValue}'
         ')';
   }
 }

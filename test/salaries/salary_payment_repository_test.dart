@@ -29,7 +29,7 @@ void main() {
       employeeId: 'employee-1',
       amount: 25000,
       paymentDate: '2026-10-01T10:00:00.000',
-      status: 'paid',
+      status: SalaryPaymentStatus.paid,
     );
 
     final created = await repository.create(payment);
@@ -46,7 +46,7 @@ void main() {
         employeeId: 'employee-1',
         amount: 25000,
         paymentDate: '2026-10-01T10:00:00.000',
-        status: 'paid',
+        status: SalaryPaymentStatus.paid,
       ),
     );
 
@@ -56,7 +56,7 @@ void main() {
         employeeId: 'employee-2',
         amount: 20000,
         paymentDate: '2026-10-02T10:00:00.000',
-        status: 'paid',
+        status: SalaryPaymentStatus.paid,
       ),
     );
 
@@ -75,7 +75,7 @@ void main() {
         employeeId: 'employee-1',
         amount: 25000,
         paymentDate: '2026-10-05T10:00:00.000',
-        status: 'paid',
+        status: SalaryPaymentStatus.paid,
       ),
     );
 
@@ -85,7 +85,7 @@ void main() {
         employeeId: 'employee-1',
         amount: 5000,
         paymentDate: '2026-10-20T10:00:00.000',
-        status: 'paid',
+        status: SalaryPaymentStatus.paid,
       ),
     );
 
@@ -109,17 +109,17 @@ void main() {
         employeeId: 'employee-1',
         amount: 5000,
         paymentDate: '2026-10-05T10:00:00.000',
-        status: 'pending',
+        status: SalaryPaymentStatus.pending,
       ),
     );
 
     await repository.updateStatus(
       paymentId: 'payment-1',
-      status: 'paid',
+      status: SalaryPaymentStatus.paid,
     );
 
     final result = await repository.getById('payment-1');
 
-    expect(result!.status, equals('paid'));
+    expect(result!.status, equals(SalaryPaymentStatus.paid));
   });
 }

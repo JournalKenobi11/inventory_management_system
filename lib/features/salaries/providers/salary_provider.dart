@@ -47,6 +47,7 @@ final salaryServiceProvider = Provider<SalaryService>((ref) {
     ref.read(employeeRepositoryProvider),
     ref.read(salaryPaymentRepositoryProvider),
     ref.read(attendanceRepositoryProvider),
+    ref.read(remoteDeleteGatewayProvider),
   );
 });
 
@@ -55,6 +56,7 @@ final attendanceServiceProvider = Provider<AttendanceService>((ref) {
     ref.read(employeeRepositoryProvider),
     ref.read(attendanceRepositoryProvider),
     config: ref.watch(attendanceConfigProvider),
+    remoteDeleteGateway: ref.read(remoteDeleteGatewayProvider),
   );
 });
 
@@ -169,7 +171,7 @@ class SalaryPaymentsNotifier
   Future<void> recordPayment({
     required String employeeId,
     required double amount,
-    String status = 'paid',
+    SalaryPaymentStatus status = SalaryPaymentStatus.paid,
   }) async {
     state = await AsyncValue.guard(() async {
       await service.recordPayment(
@@ -184,7 +186,7 @@ class SalaryPaymentsNotifier
 
   Future<void> markStatus({
     required String paymentId,
-    required String status,
+    required SalaryPaymentStatus status,
   }) async {
     state = await AsyncValue.guard(() async {
       await service.markPaymentStatus(

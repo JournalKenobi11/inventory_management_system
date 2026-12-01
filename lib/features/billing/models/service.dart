@@ -1,6 +1,23 @@
 import 'dart:convert';
 import 'labour_entry.dart';
 
+enum ServiceStatus {
+  pending('pending'),
+  completed('completed'),
+  cancelled('cancelled');
+
+  final String wireValue;
+  const ServiceStatus(this.wireValue);
+
+  static ServiceStatus fromString(String? value) {
+    return switch (value?.trim().toLowerCase()) {
+      'pending' => ServiceStatus.pending,
+      'cancelled' => ServiceStatus.cancelled,
+      _ => ServiceStatus.completed,
+    };
+  }
+}
+
 class Service {
   final String id;
   final String customerId;
@@ -10,7 +27,7 @@ class Service {
   final String? invoiceId;
   final String? serviceReport;
   final String? labourEntriesJson;
-  final String status; // 'pending', 'completed', 'cancelled'
+  final ServiceStatus status;
   final double advanceAmount;
   final String? advancePaymentMode;
   final String? advanceNotes;
@@ -24,15 +41,20 @@ class Service {
     this.invoiceId,
     this.serviceReport,
     this.labourEntriesJson,
-    this.status = 'completed',
+    this.status = ServiceStatus.completed,
     this.advanceAmount = 0.0,
     this.advancePaymentMode,
     this.advanceNotes,
   });
 
-  bool get isPending => status == 'pending';
-  bool get isCompleted => status == 'completed';
-  bool get isCancelled => status == 'cancelled';
+  bool get isPending => status == ServiceStatus.pending;
+  bool get isCompleted => status == ServiceStatus.completed;
+  bool get isCancelled => status == ServiceStatus.cancelled;
+
+  bool get canEditJobCard => status == ServiceStatus.pending && invoiceId == null;
+  bool get canCancel => status == ServiceStatus.pending && invoiceId == null;
+  bool get canBill => status == ServiceStatus.pending && invoiceId == null;
+  bool get canEditBill => status == ServiceStatus.completed && invoiceId != null;
 
   List<LabourEntry> get labourEntries {
     if (labourEntriesJson != null && labourEntriesJson!.trim().isNotEmpty) {
@@ -63,7 +85,7 @@ class Service {
     String? invoiceId,
     String? serviceReport,
     String? labourEntriesJson,
-    String? status,
+    ServiceStatus? status,
     double? advanceAmount,
     String? advancePaymentMode,
     String? advanceNotes,
@@ -94,7 +116,7 @@ class Service {
       'invoiceId': invoiceId,
       'serviceReport': serviceReport,
       'labourEntriesJson': labourEntriesJson,
-      'status': status,
+      'status': status.wireValue,
       'advanceAmount': advanceAmount,
       'advancePaymentMode': advancePaymentMode,
       'advanceNotes': advanceNotes,
@@ -111,7 +133,7 @@ class Service {
       invoiceId: json['invoiceId'] as String?,
       serviceReport: json['serviceReport'] as String?,
       labourEntriesJson: json['labourEntriesJson'] as String?,
-      status: json['status'] as String? ?? 'completed',
+      status: ServiceStatus.fromString(json['status'] as String?),
       advanceAmount: (json['advanceAmount'] as num?)?.toDouble() ?? 0.0,
       advancePaymentMode: json['advancePaymentMode'] as String?,
       advanceNotes: json['advanceNotes'] as String?,

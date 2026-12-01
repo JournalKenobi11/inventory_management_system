@@ -58,6 +58,33 @@ class $CustomersTable extends Customers
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<String> updatedAt = GeneratedColumn<String>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _isDeletedMeta = const VerificationMeta(
+    'isDeleted',
+  );
+  @override
+  late final GeneratedColumn<bool> isDeleted = GeneratedColumn<bool>(
+    'is_deleted',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("is_deleted" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -65,6 +92,8 @@ class $CustomersTable extends Customers
     mobile,
     vehicleName,
     createdDate,
+    updatedAt,
+    isDeleted,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -119,6 +148,18 @@ class $CustomersTable extends Customers
     } else if (isInserting) {
       context.missing(_createdDateMeta);
     }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    }
+    if (data.containsKey('is_deleted')) {
+      context.handle(
+        _isDeletedMeta,
+        isDeleted.isAcceptableOrUnknown(data['is_deleted']!, _isDeletedMeta),
+      );
+    }
     return context;
   }
 
@@ -148,6 +189,14 @@ class $CustomersTable extends Customers
         DriftSqlType.string,
         data['${effectivePrefix}created_date'],
       )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}updated_at'],
+      )!,
+      isDeleted: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}is_deleted'],
+      )!,
     );
   }
 
@@ -163,12 +212,16 @@ class Customer extends DataClass implements Insertable<Customer> {
   final String mobile;
   final String? vehicleName;
   final String createdDate;
+  final String updatedAt;
+  final bool isDeleted;
   const Customer({
     required this.id,
     required this.name,
     required this.mobile,
     this.vehicleName,
     required this.createdDate,
+    required this.updatedAt,
+    required this.isDeleted,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -180,6 +233,8 @@ class Customer extends DataClass implements Insertable<Customer> {
       map['vehicle_name'] = Variable<String>(vehicleName);
     }
     map['created_date'] = Variable<String>(createdDate);
+    map['updated_at'] = Variable<String>(updatedAt);
+    map['is_deleted'] = Variable<bool>(isDeleted);
     return map;
   }
 
@@ -192,6 +247,8 @@ class Customer extends DataClass implements Insertable<Customer> {
           ? const Value.absent()
           : Value(vehicleName),
       createdDate: Value(createdDate),
+      updatedAt: Value(updatedAt),
+      isDeleted: Value(isDeleted),
     );
   }
 
@@ -206,6 +263,8 @@ class Customer extends DataClass implements Insertable<Customer> {
       mobile: serializer.fromJson<String>(json['mobile']),
       vehicleName: serializer.fromJson<String?>(json['vehicleName']),
       createdDate: serializer.fromJson<String>(json['createdDate']),
+      updatedAt: serializer.fromJson<String>(json['updatedAt']),
+      isDeleted: serializer.fromJson<bool>(json['isDeleted']),
     );
   }
   @override
@@ -217,6 +276,8 @@ class Customer extends DataClass implements Insertable<Customer> {
       'mobile': serializer.toJson<String>(mobile),
       'vehicleName': serializer.toJson<String?>(vehicleName),
       'createdDate': serializer.toJson<String>(createdDate),
+      'updatedAt': serializer.toJson<String>(updatedAt),
+      'isDeleted': serializer.toJson<bool>(isDeleted),
     };
   }
 
@@ -226,12 +287,16 @@ class Customer extends DataClass implements Insertable<Customer> {
     String? mobile,
     Value<String?> vehicleName = const Value.absent(),
     String? createdDate,
+    String? updatedAt,
+    bool? isDeleted,
   }) => Customer(
     id: id ?? this.id,
     name: name ?? this.name,
     mobile: mobile ?? this.mobile,
     vehicleName: vehicleName.present ? vehicleName.value : this.vehicleName,
     createdDate: createdDate ?? this.createdDate,
+    updatedAt: updatedAt ?? this.updatedAt,
+    isDeleted: isDeleted ?? this.isDeleted,
   );
   Customer copyWithCompanion(CustomersCompanion data) {
     return Customer(
@@ -244,6 +309,8 @@ class Customer extends DataClass implements Insertable<Customer> {
       createdDate: data.createdDate.present
           ? data.createdDate.value
           : this.createdDate,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+      isDeleted: data.isDeleted.present ? data.isDeleted.value : this.isDeleted,
     );
   }
 
@@ -254,13 +321,23 @@ class Customer extends DataClass implements Insertable<Customer> {
           ..write('name: $name, ')
           ..write('mobile: $mobile, ')
           ..write('vehicleName: $vehicleName, ')
-          ..write('createdDate: $createdDate')
+          ..write('createdDate: $createdDate, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('isDeleted: $isDeleted')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(id, name, mobile, vehicleName, createdDate);
+  int get hashCode => Object.hash(
+    id,
+    name,
+    mobile,
+    vehicleName,
+    createdDate,
+    updatedAt,
+    isDeleted,
+  );
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -269,7 +346,9 @@ class Customer extends DataClass implements Insertable<Customer> {
           other.name == this.name &&
           other.mobile == this.mobile &&
           other.vehicleName == this.vehicleName &&
-          other.createdDate == this.createdDate);
+          other.createdDate == this.createdDate &&
+          other.updatedAt == this.updatedAt &&
+          other.isDeleted == this.isDeleted);
 }
 
 class CustomersCompanion extends UpdateCompanion<Customer> {
@@ -278,6 +357,8 @@ class CustomersCompanion extends UpdateCompanion<Customer> {
   final Value<String> mobile;
   final Value<String?> vehicleName;
   final Value<String> createdDate;
+  final Value<String> updatedAt;
+  final Value<bool> isDeleted;
   final Value<int> rowid;
   const CustomersCompanion({
     this.id = const Value.absent(),
@@ -285,6 +366,8 @@ class CustomersCompanion extends UpdateCompanion<Customer> {
     this.mobile = const Value.absent(),
     this.vehicleName = const Value.absent(),
     this.createdDate = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.isDeleted = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   CustomersCompanion.insert({
@@ -293,6 +376,8 @@ class CustomersCompanion extends UpdateCompanion<Customer> {
     required String mobile,
     this.vehicleName = const Value.absent(),
     required String createdDate,
+    this.updatedAt = const Value.absent(),
+    this.isDeleted = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        name = Value(name),
@@ -304,6 +389,8 @@ class CustomersCompanion extends UpdateCompanion<Customer> {
     Expression<String>? mobile,
     Expression<String>? vehicleName,
     Expression<String>? createdDate,
+    Expression<String>? updatedAt,
+    Expression<bool>? isDeleted,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -312,6 +399,8 @@ class CustomersCompanion extends UpdateCompanion<Customer> {
       if (mobile != null) 'mobile': mobile,
       if (vehicleName != null) 'vehicle_name': vehicleName,
       if (createdDate != null) 'created_date': createdDate,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (isDeleted != null) 'is_deleted': isDeleted,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -322,6 +411,8 @@ class CustomersCompanion extends UpdateCompanion<Customer> {
     Value<String>? mobile,
     Value<String?>? vehicleName,
     Value<String>? createdDate,
+    Value<String>? updatedAt,
+    Value<bool>? isDeleted,
     Value<int>? rowid,
   }) {
     return CustomersCompanion(
@@ -330,6 +421,8 @@ class CustomersCompanion extends UpdateCompanion<Customer> {
       mobile: mobile ?? this.mobile,
       vehicleName: vehicleName ?? this.vehicleName,
       createdDate: createdDate ?? this.createdDate,
+      updatedAt: updatedAt ?? this.updatedAt,
+      isDeleted: isDeleted ?? this.isDeleted,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -352,6 +445,12 @@ class CustomersCompanion extends UpdateCompanion<Customer> {
     if (createdDate.present) {
       map['created_date'] = Variable<String>(createdDate.value);
     }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<String>(updatedAt.value);
+    }
+    if (isDeleted.present) {
+      map['is_deleted'] = Variable<bool>(isDeleted.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -366,6 +465,8 @@ class CustomersCompanion extends UpdateCompanion<Customer> {
           ..write('mobile: $mobile, ')
           ..write('vehicleName: $vehicleName, ')
           ..write('createdDate: $createdDate, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('isDeleted: $isDeleted, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -466,6 +567,33 @@ class $PartsTable extends Parts with TableInfo<$PartsTable, Part> {
     requiredDuringInsert: false,
     defaultValue: const Constant(5),
   );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<String> updatedAt = GeneratedColumn<String>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _isDeletedMeta = const VerificationMeta(
+    'isDeleted',
+  );
+  @override
+  late final GeneratedColumn<bool> isDeleted = GeneratedColumn<bool>(
+    'is_deleted',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("is_deleted" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -476,6 +604,8 @@ class $PartsTable extends Parts with TableInfo<$PartsTable, Part> {
     sellingPrice,
     currentStock,
     lowStockThreshold,
+    updatedAt,
+    isDeleted,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -556,6 +686,18 @@ class $PartsTable extends Parts with TableInfo<$PartsTable, Part> {
         ),
       );
     }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    }
+    if (data.containsKey('is_deleted')) {
+      context.handle(
+        _isDeletedMeta,
+        isDeleted.isAcceptableOrUnknown(data['is_deleted']!, _isDeletedMeta),
+      );
+    }
     return context;
   }
 
@@ -597,6 +739,14 @@ class $PartsTable extends Parts with TableInfo<$PartsTable, Part> {
         DriftSqlType.int,
         data['${effectivePrefix}low_stock_threshold'],
       )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}updated_at'],
+      )!,
+      isDeleted: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}is_deleted'],
+      )!,
     );
   }
 
@@ -615,6 +765,8 @@ class Part extends DataClass implements Insertable<Part> {
   final double sellingPrice;
   final int currentStock;
   final int lowStockThreshold;
+  final String updatedAt;
+  final bool isDeleted;
   const Part({
     required this.id,
     required this.partNumber,
@@ -624,6 +776,8 @@ class Part extends DataClass implements Insertable<Part> {
     required this.sellingPrice,
     required this.currentStock,
     required this.lowStockThreshold,
+    required this.updatedAt,
+    required this.isDeleted,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -638,6 +792,8 @@ class Part extends DataClass implements Insertable<Part> {
     map['selling_price'] = Variable<double>(sellingPrice);
     map['current_stock'] = Variable<int>(currentStock);
     map['low_stock_threshold'] = Variable<int>(lowStockThreshold);
+    map['updated_at'] = Variable<String>(updatedAt);
+    map['is_deleted'] = Variable<bool>(isDeleted);
     return map;
   }
 
@@ -653,6 +809,8 @@ class Part extends DataClass implements Insertable<Part> {
       sellingPrice: Value(sellingPrice),
       currentStock: Value(currentStock),
       lowStockThreshold: Value(lowStockThreshold),
+      updatedAt: Value(updatedAt),
+      isDeleted: Value(isDeleted),
     );
   }
 
@@ -670,6 +828,8 @@ class Part extends DataClass implements Insertable<Part> {
       sellingPrice: serializer.fromJson<double>(json['sellingPrice']),
       currentStock: serializer.fromJson<int>(json['currentStock']),
       lowStockThreshold: serializer.fromJson<int>(json['lowStockThreshold']),
+      updatedAt: serializer.fromJson<String>(json['updatedAt']),
+      isDeleted: serializer.fromJson<bool>(json['isDeleted']),
     );
   }
   @override
@@ -684,6 +844,8 @@ class Part extends DataClass implements Insertable<Part> {
       'sellingPrice': serializer.toJson<double>(sellingPrice),
       'currentStock': serializer.toJson<int>(currentStock),
       'lowStockThreshold': serializer.toJson<int>(lowStockThreshold),
+      'updatedAt': serializer.toJson<String>(updatedAt),
+      'isDeleted': serializer.toJson<bool>(isDeleted),
     };
   }
 
@@ -696,6 +858,8 @@ class Part extends DataClass implements Insertable<Part> {
     double? sellingPrice,
     int? currentStock,
     int? lowStockThreshold,
+    String? updatedAt,
+    bool? isDeleted,
   }) => Part(
     id: id ?? this.id,
     partNumber: partNumber ?? this.partNumber,
@@ -705,6 +869,8 @@ class Part extends DataClass implements Insertable<Part> {
     sellingPrice: sellingPrice ?? this.sellingPrice,
     currentStock: currentStock ?? this.currentStock,
     lowStockThreshold: lowStockThreshold ?? this.lowStockThreshold,
+    updatedAt: updatedAt ?? this.updatedAt,
+    isDeleted: isDeleted ?? this.isDeleted,
   );
   Part copyWithCompanion(PartsCompanion data) {
     return Part(
@@ -726,6 +892,8 @@ class Part extends DataClass implements Insertable<Part> {
       lowStockThreshold: data.lowStockThreshold.present
           ? data.lowStockThreshold.value
           : this.lowStockThreshold,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+      isDeleted: data.isDeleted.present ? data.isDeleted.value : this.isDeleted,
     );
   }
 
@@ -739,7 +907,9 @@ class Part extends DataClass implements Insertable<Part> {
           ..write('purchasePrice: $purchasePrice, ')
           ..write('sellingPrice: $sellingPrice, ')
           ..write('currentStock: $currentStock, ')
-          ..write('lowStockThreshold: $lowStockThreshold')
+          ..write('lowStockThreshold: $lowStockThreshold, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('isDeleted: $isDeleted')
           ..write(')'))
         .toString();
   }
@@ -754,6 +924,8 @@ class Part extends DataClass implements Insertable<Part> {
     sellingPrice,
     currentStock,
     lowStockThreshold,
+    updatedAt,
+    isDeleted,
   );
   @override
   bool operator ==(Object other) =>
@@ -766,7 +938,9 @@ class Part extends DataClass implements Insertable<Part> {
           other.purchasePrice == this.purchasePrice &&
           other.sellingPrice == this.sellingPrice &&
           other.currentStock == this.currentStock &&
-          other.lowStockThreshold == this.lowStockThreshold);
+          other.lowStockThreshold == this.lowStockThreshold &&
+          other.updatedAt == this.updatedAt &&
+          other.isDeleted == this.isDeleted);
 }
 
 class PartsCompanion extends UpdateCompanion<Part> {
@@ -778,6 +952,8 @@ class PartsCompanion extends UpdateCompanion<Part> {
   final Value<double> sellingPrice;
   final Value<int> currentStock;
   final Value<int> lowStockThreshold;
+  final Value<String> updatedAt;
+  final Value<bool> isDeleted;
   final Value<int> rowid;
   const PartsCompanion({
     this.id = const Value.absent(),
@@ -788,6 +964,8 @@ class PartsCompanion extends UpdateCompanion<Part> {
     this.sellingPrice = const Value.absent(),
     this.currentStock = const Value.absent(),
     this.lowStockThreshold = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.isDeleted = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   PartsCompanion.insert({
@@ -799,6 +977,8 @@ class PartsCompanion extends UpdateCompanion<Part> {
     required double sellingPrice,
     this.currentStock = const Value.absent(),
     this.lowStockThreshold = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.isDeleted = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        partNumber = Value(partNumber),
@@ -814,6 +994,8 @@ class PartsCompanion extends UpdateCompanion<Part> {
     Expression<double>? sellingPrice,
     Expression<int>? currentStock,
     Expression<int>? lowStockThreshold,
+    Expression<String>? updatedAt,
+    Expression<bool>? isDeleted,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -825,6 +1007,8 @@ class PartsCompanion extends UpdateCompanion<Part> {
       if (sellingPrice != null) 'selling_price': sellingPrice,
       if (currentStock != null) 'current_stock': currentStock,
       if (lowStockThreshold != null) 'low_stock_threshold': lowStockThreshold,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (isDeleted != null) 'is_deleted': isDeleted,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -838,6 +1022,8 @@ class PartsCompanion extends UpdateCompanion<Part> {
     Value<double>? sellingPrice,
     Value<int>? currentStock,
     Value<int>? lowStockThreshold,
+    Value<String>? updatedAt,
+    Value<bool>? isDeleted,
     Value<int>? rowid,
   }) {
     return PartsCompanion(
@@ -849,6 +1035,8 @@ class PartsCompanion extends UpdateCompanion<Part> {
       sellingPrice: sellingPrice ?? this.sellingPrice,
       currentStock: currentStock ?? this.currentStock,
       lowStockThreshold: lowStockThreshold ?? this.lowStockThreshold,
+      updatedAt: updatedAt ?? this.updatedAt,
+      isDeleted: isDeleted ?? this.isDeleted,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -880,6 +1068,12 @@ class PartsCompanion extends UpdateCompanion<Part> {
     if (lowStockThreshold.present) {
       map['low_stock_threshold'] = Variable<int>(lowStockThreshold.value);
     }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<String>(updatedAt.value);
+    }
+    if (isDeleted.present) {
+      map['is_deleted'] = Variable<bool>(isDeleted.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -897,6 +1091,8 @@ class PartsCompanion extends UpdateCompanion<Part> {
           ..write('sellingPrice: $sellingPrice, ')
           ..write('currentStock: $currentStock, ')
           ..write('lowStockThreshold: $lowStockThreshold, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('isDeleted: $isDeleted, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -963,6 +1159,33 @@ class $PurchasesTable extends Purchases
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<String> updatedAt = GeneratedColumn<String>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _isDeletedMeta = const VerificationMeta(
+    'isDeleted',
+  );
+  @override
+  late final GeneratedColumn<bool> isDeleted = GeneratedColumn<bool>(
+    'is_deleted',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("is_deleted" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -970,6 +1193,8 @@ class $PurchasesTable extends Purchases
     quantity,
     purchasePrice,
     purchaseDate,
+    updatedAt,
+    isDeleted,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -1026,6 +1251,18 @@ class $PurchasesTable extends Purchases
     } else if (isInserting) {
       context.missing(_purchaseDateMeta);
     }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    }
+    if (data.containsKey('is_deleted')) {
+      context.handle(
+        _isDeletedMeta,
+        isDeleted.isAcceptableOrUnknown(data['is_deleted']!, _isDeletedMeta),
+      );
+    }
     return context;
   }
 
@@ -1055,6 +1292,14 @@ class $PurchasesTable extends Purchases
         DriftSqlType.string,
         data['${effectivePrefix}purchase_date'],
       )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}updated_at'],
+      )!,
+      isDeleted: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}is_deleted'],
+      )!,
     );
   }
 
@@ -1070,12 +1315,16 @@ class Purchase extends DataClass implements Insertable<Purchase> {
   final int quantity;
   final double purchasePrice;
   final String purchaseDate;
+  final String updatedAt;
+  final bool isDeleted;
   const Purchase({
     required this.id,
     required this.partId,
     required this.quantity,
     required this.purchasePrice,
     required this.purchaseDate,
+    required this.updatedAt,
+    required this.isDeleted,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -1085,6 +1334,8 @@ class Purchase extends DataClass implements Insertable<Purchase> {
     map['quantity'] = Variable<int>(quantity);
     map['purchase_price'] = Variable<double>(purchasePrice);
     map['purchase_date'] = Variable<String>(purchaseDate);
+    map['updated_at'] = Variable<String>(updatedAt);
+    map['is_deleted'] = Variable<bool>(isDeleted);
     return map;
   }
 
@@ -1095,6 +1346,8 @@ class Purchase extends DataClass implements Insertable<Purchase> {
       quantity: Value(quantity),
       purchasePrice: Value(purchasePrice),
       purchaseDate: Value(purchaseDate),
+      updatedAt: Value(updatedAt),
+      isDeleted: Value(isDeleted),
     );
   }
 
@@ -1109,6 +1362,8 @@ class Purchase extends DataClass implements Insertable<Purchase> {
       quantity: serializer.fromJson<int>(json['quantity']),
       purchasePrice: serializer.fromJson<double>(json['purchasePrice']),
       purchaseDate: serializer.fromJson<String>(json['purchaseDate']),
+      updatedAt: serializer.fromJson<String>(json['updatedAt']),
+      isDeleted: serializer.fromJson<bool>(json['isDeleted']),
     );
   }
   @override
@@ -1120,6 +1375,8 @@ class Purchase extends DataClass implements Insertable<Purchase> {
       'quantity': serializer.toJson<int>(quantity),
       'purchasePrice': serializer.toJson<double>(purchasePrice),
       'purchaseDate': serializer.toJson<String>(purchaseDate),
+      'updatedAt': serializer.toJson<String>(updatedAt),
+      'isDeleted': serializer.toJson<bool>(isDeleted),
     };
   }
 
@@ -1129,12 +1386,16 @@ class Purchase extends DataClass implements Insertable<Purchase> {
     int? quantity,
     double? purchasePrice,
     String? purchaseDate,
+    String? updatedAt,
+    bool? isDeleted,
   }) => Purchase(
     id: id ?? this.id,
     partId: partId ?? this.partId,
     quantity: quantity ?? this.quantity,
     purchasePrice: purchasePrice ?? this.purchasePrice,
     purchaseDate: purchaseDate ?? this.purchaseDate,
+    updatedAt: updatedAt ?? this.updatedAt,
+    isDeleted: isDeleted ?? this.isDeleted,
   );
   Purchase copyWithCompanion(PurchasesCompanion data) {
     return Purchase(
@@ -1147,6 +1408,8 @@ class Purchase extends DataClass implements Insertable<Purchase> {
       purchaseDate: data.purchaseDate.present
           ? data.purchaseDate.value
           : this.purchaseDate,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+      isDeleted: data.isDeleted.present ? data.isDeleted.value : this.isDeleted,
     );
   }
 
@@ -1157,14 +1420,23 @@ class Purchase extends DataClass implements Insertable<Purchase> {
           ..write('partId: $partId, ')
           ..write('quantity: $quantity, ')
           ..write('purchasePrice: $purchasePrice, ')
-          ..write('purchaseDate: $purchaseDate')
+          ..write('purchaseDate: $purchaseDate, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('isDeleted: $isDeleted')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode =>
-      Object.hash(id, partId, quantity, purchasePrice, purchaseDate);
+  int get hashCode => Object.hash(
+    id,
+    partId,
+    quantity,
+    purchasePrice,
+    purchaseDate,
+    updatedAt,
+    isDeleted,
+  );
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -1173,7 +1445,9 @@ class Purchase extends DataClass implements Insertable<Purchase> {
           other.partId == this.partId &&
           other.quantity == this.quantity &&
           other.purchasePrice == this.purchasePrice &&
-          other.purchaseDate == this.purchaseDate);
+          other.purchaseDate == this.purchaseDate &&
+          other.updatedAt == this.updatedAt &&
+          other.isDeleted == this.isDeleted);
 }
 
 class PurchasesCompanion extends UpdateCompanion<Purchase> {
@@ -1182,6 +1456,8 @@ class PurchasesCompanion extends UpdateCompanion<Purchase> {
   final Value<int> quantity;
   final Value<double> purchasePrice;
   final Value<String> purchaseDate;
+  final Value<String> updatedAt;
+  final Value<bool> isDeleted;
   final Value<int> rowid;
   const PurchasesCompanion({
     this.id = const Value.absent(),
@@ -1189,6 +1465,8 @@ class PurchasesCompanion extends UpdateCompanion<Purchase> {
     this.quantity = const Value.absent(),
     this.purchasePrice = const Value.absent(),
     this.purchaseDate = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.isDeleted = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   PurchasesCompanion.insert({
@@ -1197,6 +1475,8 @@ class PurchasesCompanion extends UpdateCompanion<Purchase> {
     required int quantity,
     required double purchasePrice,
     required String purchaseDate,
+    this.updatedAt = const Value.absent(),
+    this.isDeleted = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        partId = Value(partId),
@@ -1209,6 +1489,8 @@ class PurchasesCompanion extends UpdateCompanion<Purchase> {
     Expression<int>? quantity,
     Expression<double>? purchasePrice,
     Expression<String>? purchaseDate,
+    Expression<String>? updatedAt,
+    Expression<bool>? isDeleted,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -1217,6 +1499,8 @@ class PurchasesCompanion extends UpdateCompanion<Purchase> {
       if (quantity != null) 'quantity': quantity,
       if (purchasePrice != null) 'purchase_price': purchasePrice,
       if (purchaseDate != null) 'purchase_date': purchaseDate,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (isDeleted != null) 'is_deleted': isDeleted,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -1227,6 +1511,8 @@ class PurchasesCompanion extends UpdateCompanion<Purchase> {
     Value<int>? quantity,
     Value<double>? purchasePrice,
     Value<String>? purchaseDate,
+    Value<String>? updatedAt,
+    Value<bool>? isDeleted,
     Value<int>? rowid,
   }) {
     return PurchasesCompanion(
@@ -1235,6 +1521,8 @@ class PurchasesCompanion extends UpdateCompanion<Purchase> {
       quantity: quantity ?? this.quantity,
       purchasePrice: purchasePrice ?? this.purchasePrice,
       purchaseDate: purchaseDate ?? this.purchaseDate,
+      updatedAt: updatedAt ?? this.updatedAt,
+      isDeleted: isDeleted ?? this.isDeleted,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -1257,6 +1545,12 @@ class PurchasesCompanion extends UpdateCompanion<Purchase> {
     if (purchaseDate.present) {
       map['purchase_date'] = Variable<String>(purchaseDate.value);
     }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<String>(updatedAt.value);
+    }
+    if (isDeleted.present) {
+      map['is_deleted'] = Variable<bool>(isDeleted.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -1271,6 +1565,8 @@ class PurchasesCompanion extends UpdateCompanion<Purchase> {
           ..write('quantity: $quantity, ')
           ..write('purchasePrice: $purchasePrice, ')
           ..write('purchaseDate: $purchaseDate, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('isDeleted: $isDeleted, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -1417,6 +1713,33 @@ class $ServiceJobsTable extends ServiceJobs
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<String> updatedAt = GeneratedColumn<String>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _isDeletedMeta = const VerificationMeta(
+    'isDeleted',
+  );
+  @override
+  late final GeneratedColumn<bool> isDeleted = GeneratedColumn<bool>(
+    'is_deleted',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("is_deleted" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -1431,6 +1754,8 @@ class $ServiceJobsTable extends ServiceJobs
     advanceAmount,
     advancePaymentMode,
     advanceNotes,
+    updatedAt,
+    isDeleted,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -1543,6 +1868,18 @@ class $ServiceJobsTable extends ServiceJobs
         ),
       );
     }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    }
+    if (data.containsKey('is_deleted')) {
+      context.handle(
+        _isDeletedMeta,
+        isDeleted.isAcceptableOrUnknown(data['is_deleted']!, _isDeletedMeta),
+      );
+    }
     return context;
   }
 
@@ -1600,6 +1937,14 @@ class $ServiceJobsTable extends ServiceJobs
         DriftSqlType.string,
         data['${effectivePrefix}advance_notes'],
       ),
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}updated_at'],
+      )!,
+      isDeleted: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}is_deleted'],
+      )!,
     );
   }
 
@@ -1622,6 +1967,8 @@ class ServiceJob extends DataClass implements Insertable<ServiceJob> {
   final double advanceAmount;
   final String? advancePaymentMode;
   final String? advanceNotes;
+  final String updatedAt;
+  final bool isDeleted;
   const ServiceJob({
     required this.id,
     required this.customerId,
@@ -1635,6 +1982,8 @@ class ServiceJob extends DataClass implements Insertable<ServiceJob> {
     required this.advanceAmount,
     this.advancePaymentMode,
     this.advanceNotes,
+    required this.updatedAt,
+    required this.isDeleted,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -1663,6 +2012,8 @@ class ServiceJob extends DataClass implements Insertable<ServiceJob> {
     if (!nullToAbsent || advanceNotes != null) {
       map['advance_notes'] = Variable<String>(advanceNotes);
     }
+    map['updated_at'] = Variable<String>(updatedAt);
+    map['is_deleted'] = Variable<bool>(isDeleted);
     return map;
   }
 
@@ -1692,6 +2043,8 @@ class ServiceJob extends DataClass implements Insertable<ServiceJob> {
       advanceNotes: advanceNotes == null && nullToAbsent
           ? const Value.absent()
           : Value(advanceNotes),
+      updatedAt: Value(updatedAt),
+      isDeleted: Value(isDeleted),
     );
   }
 
@@ -1715,6 +2068,8 @@ class ServiceJob extends DataClass implements Insertable<ServiceJob> {
         json['advancePaymentMode'],
       ),
       advanceNotes: serializer.fromJson<String?>(json['advanceNotes']),
+      updatedAt: serializer.fromJson<String>(json['updatedAt']),
+      isDeleted: serializer.fromJson<bool>(json['isDeleted']),
     );
   }
   @override
@@ -1733,6 +2088,8 @@ class ServiceJob extends DataClass implements Insertable<ServiceJob> {
       'advanceAmount': serializer.toJson<double>(advanceAmount),
       'advancePaymentMode': serializer.toJson<String?>(advancePaymentMode),
       'advanceNotes': serializer.toJson<String?>(advanceNotes),
+      'updatedAt': serializer.toJson<String>(updatedAt),
+      'isDeleted': serializer.toJson<bool>(isDeleted),
     };
   }
 
@@ -1749,6 +2106,8 @@ class ServiceJob extends DataClass implements Insertable<ServiceJob> {
     double? advanceAmount,
     Value<String?> advancePaymentMode = const Value.absent(),
     Value<String?> advanceNotes = const Value.absent(),
+    String? updatedAt,
+    bool? isDeleted,
   }) => ServiceJob(
     id: id ?? this.id,
     customerId: customerId ?? this.customerId,
@@ -1768,6 +2127,8 @@ class ServiceJob extends DataClass implements Insertable<ServiceJob> {
         ? advancePaymentMode.value
         : this.advancePaymentMode,
     advanceNotes: advanceNotes.present ? advanceNotes.value : this.advanceNotes,
+    updatedAt: updatedAt ?? this.updatedAt,
+    isDeleted: isDeleted ?? this.isDeleted,
   );
   ServiceJob copyWithCompanion(ServiceJobsCompanion data) {
     return ServiceJob(
@@ -1801,6 +2162,8 @@ class ServiceJob extends DataClass implements Insertable<ServiceJob> {
       advanceNotes: data.advanceNotes.present
           ? data.advanceNotes.value
           : this.advanceNotes,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+      isDeleted: data.isDeleted.present ? data.isDeleted.value : this.isDeleted,
     );
   }
 
@@ -1818,7 +2181,9 @@ class ServiceJob extends DataClass implements Insertable<ServiceJob> {
           ..write('status: $status, ')
           ..write('advanceAmount: $advanceAmount, ')
           ..write('advancePaymentMode: $advancePaymentMode, ')
-          ..write('advanceNotes: $advanceNotes')
+          ..write('advanceNotes: $advanceNotes, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('isDeleted: $isDeleted')
           ..write(')'))
         .toString();
   }
@@ -1837,6 +2202,8 @@ class ServiceJob extends DataClass implements Insertable<ServiceJob> {
     advanceAmount,
     advancePaymentMode,
     advanceNotes,
+    updatedAt,
+    isDeleted,
   );
   @override
   bool operator ==(Object other) =>
@@ -1853,7 +2220,9 @@ class ServiceJob extends DataClass implements Insertable<ServiceJob> {
           other.status == this.status &&
           other.advanceAmount == this.advanceAmount &&
           other.advancePaymentMode == this.advancePaymentMode &&
-          other.advanceNotes == this.advanceNotes);
+          other.advanceNotes == this.advanceNotes &&
+          other.updatedAt == this.updatedAt &&
+          other.isDeleted == this.isDeleted);
 }
 
 class ServiceJobsCompanion extends UpdateCompanion<ServiceJob> {
@@ -1869,6 +2238,8 @@ class ServiceJobsCompanion extends UpdateCompanion<ServiceJob> {
   final Value<double> advanceAmount;
   final Value<String?> advancePaymentMode;
   final Value<String?> advanceNotes;
+  final Value<String> updatedAt;
+  final Value<bool> isDeleted;
   final Value<int> rowid;
   const ServiceJobsCompanion({
     this.id = const Value.absent(),
@@ -1883,6 +2254,8 @@ class ServiceJobsCompanion extends UpdateCompanion<ServiceJob> {
     this.advanceAmount = const Value.absent(),
     this.advancePaymentMode = const Value.absent(),
     this.advanceNotes = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.isDeleted = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   ServiceJobsCompanion.insert({
@@ -1898,6 +2271,8 @@ class ServiceJobsCompanion extends UpdateCompanion<ServiceJob> {
     this.advanceAmount = const Value.absent(),
     this.advancePaymentMode = const Value.absent(),
     this.advanceNotes = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.isDeleted = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        customerId = Value(customerId),
@@ -1915,6 +2290,8 @@ class ServiceJobsCompanion extends UpdateCompanion<ServiceJob> {
     Expression<double>? advanceAmount,
     Expression<String>? advancePaymentMode,
     Expression<String>? advanceNotes,
+    Expression<String>? updatedAt,
+    Expression<bool>? isDeleted,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -1931,6 +2308,8 @@ class ServiceJobsCompanion extends UpdateCompanion<ServiceJob> {
       if (advancePaymentMode != null)
         'advance_payment_mode': advancePaymentMode,
       if (advanceNotes != null) 'advance_notes': advanceNotes,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (isDeleted != null) 'is_deleted': isDeleted,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -1948,6 +2327,8 @@ class ServiceJobsCompanion extends UpdateCompanion<ServiceJob> {
     Value<double>? advanceAmount,
     Value<String?>? advancePaymentMode,
     Value<String?>? advanceNotes,
+    Value<String>? updatedAt,
+    Value<bool>? isDeleted,
     Value<int>? rowid,
   }) {
     return ServiceJobsCompanion(
@@ -1963,6 +2344,8 @@ class ServiceJobsCompanion extends UpdateCompanion<ServiceJob> {
       advanceAmount: advanceAmount ?? this.advanceAmount,
       advancePaymentMode: advancePaymentMode ?? this.advancePaymentMode,
       advanceNotes: advanceNotes ?? this.advanceNotes,
+      updatedAt: updatedAt ?? this.updatedAt,
+      isDeleted: isDeleted ?? this.isDeleted,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -2006,6 +2389,12 @@ class ServiceJobsCompanion extends UpdateCompanion<ServiceJob> {
     if (advanceNotes.present) {
       map['advance_notes'] = Variable<String>(advanceNotes.value);
     }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<String>(updatedAt.value);
+    }
+    if (isDeleted.present) {
+      map['is_deleted'] = Variable<bool>(isDeleted.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -2027,6 +2416,8 @@ class ServiceJobsCompanion extends UpdateCompanion<ServiceJob> {
           ..write('advanceAmount: $advanceAmount, ')
           ..write('advancePaymentMode: $advancePaymentMode, ')
           ..write('advanceNotes: $advanceNotes, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('isDeleted: $isDeleted, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -2109,6 +2500,33 @@ class $ServicePartsTable extends ServiceParts
         requiredDuringInsert: false,
         defaultValue: const Constant(0.0),
       );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<String> updatedAt = GeneratedColumn<String>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _isDeletedMeta = const VerificationMeta(
+    'isDeleted',
+  );
+  @override
+  late final GeneratedColumn<bool> isDeleted = GeneratedColumn<bool>(
+    'is_deleted',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("is_deleted" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -2117,6 +2535,8 @@ class $ServicePartsTable extends ServiceParts
     quantity,
     priceEach,
     purchasePriceEach,
+    updatedAt,
+    isDeleted,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -2176,6 +2596,18 @@ class $ServicePartsTable extends ServiceParts
         ),
       );
     }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    }
+    if (data.containsKey('is_deleted')) {
+      context.handle(
+        _isDeletedMeta,
+        isDeleted.isAcceptableOrUnknown(data['is_deleted']!, _isDeletedMeta),
+      );
+    }
     return context;
   }
 
@@ -2209,6 +2641,14 @@ class $ServicePartsTable extends ServiceParts
         DriftSqlType.double,
         data['${effectivePrefix}purchase_price_each'],
       )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}updated_at'],
+      )!,
+      isDeleted: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}is_deleted'],
+      )!,
     );
   }
 
@@ -2225,6 +2665,8 @@ class ServicePart extends DataClass implements Insertable<ServicePart> {
   final int quantity;
   final double priceEach;
   final double purchasePriceEach;
+  final String updatedAt;
+  final bool isDeleted;
   const ServicePart({
     required this.id,
     required this.serviceId,
@@ -2232,6 +2674,8 @@ class ServicePart extends DataClass implements Insertable<ServicePart> {
     required this.quantity,
     required this.priceEach,
     required this.purchasePriceEach,
+    required this.updatedAt,
+    required this.isDeleted,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -2242,6 +2686,8 @@ class ServicePart extends DataClass implements Insertable<ServicePart> {
     map['quantity'] = Variable<int>(quantity);
     map['price_each'] = Variable<double>(priceEach);
     map['purchase_price_each'] = Variable<double>(purchasePriceEach);
+    map['updated_at'] = Variable<String>(updatedAt);
+    map['is_deleted'] = Variable<bool>(isDeleted);
     return map;
   }
 
@@ -2253,6 +2699,8 @@ class ServicePart extends DataClass implements Insertable<ServicePart> {
       quantity: Value(quantity),
       priceEach: Value(priceEach),
       purchasePriceEach: Value(purchasePriceEach),
+      updatedAt: Value(updatedAt),
+      isDeleted: Value(isDeleted),
     );
   }
 
@@ -2268,6 +2716,8 @@ class ServicePart extends DataClass implements Insertable<ServicePart> {
       quantity: serializer.fromJson<int>(json['quantity']),
       priceEach: serializer.fromJson<double>(json['priceEach']),
       purchasePriceEach: serializer.fromJson<double>(json['purchasePriceEach']),
+      updatedAt: serializer.fromJson<String>(json['updatedAt']),
+      isDeleted: serializer.fromJson<bool>(json['isDeleted']),
     );
   }
   @override
@@ -2280,6 +2730,8 @@ class ServicePart extends DataClass implements Insertable<ServicePart> {
       'quantity': serializer.toJson<int>(quantity),
       'priceEach': serializer.toJson<double>(priceEach),
       'purchasePriceEach': serializer.toJson<double>(purchasePriceEach),
+      'updatedAt': serializer.toJson<String>(updatedAt),
+      'isDeleted': serializer.toJson<bool>(isDeleted),
     };
   }
 
@@ -2290,6 +2742,8 @@ class ServicePart extends DataClass implements Insertable<ServicePart> {
     int? quantity,
     double? priceEach,
     double? purchasePriceEach,
+    String? updatedAt,
+    bool? isDeleted,
   }) => ServicePart(
     id: id ?? this.id,
     serviceId: serviceId ?? this.serviceId,
@@ -2297,6 +2751,8 @@ class ServicePart extends DataClass implements Insertable<ServicePart> {
     quantity: quantity ?? this.quantity,
     priceEach: priceEach ?? this.priceEach,
     purchasePriceEach: purchasePriceEach ?? this.purchasePriceEach,
+    updatedAt: updatedAt ?? this.updatedAt,
+    isDeleted: isDeleted ?? this.isDeleted,
   );
   ServicePart copyWithCompanion(ServicePartsCompanion data) {
     return ServicePart(
@@ -2308,6 +2764,8 @@ class ServicePart extends DataClass implements Insertable<ServicePart> {
       purchasePriceEach: data.purchasePriceEach.present
           ? data.purchasePriceEach.value
           : this.purchasePriceEach,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+      isDeleted: data.isDeleted.present ? data.isDeleted.value : this.isDeleted,
     );
   }
 
@@ -2319,7 +2777,9 @@ class ServicePart extends DataClass implements Insertable<ServicePart> {
           ..write('partId: $partId, ')
           ..write('quantity: $quantity, ')
           ..write('priceEach: $priceEach, ')
-          ..write('purchasePriceEach: $purchasePriceEach')
+          ..write('purchasePriceEach: $purchasePriceEach, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('isDeleted: $isDeleted')
           ..write(')'))
         .toString();
   }
@@ -2332,6 +2792,8 @@ class ServicePart extends DataClass implements Insertable<ServicePart> {
     quantity,
     priceEach,
     purchasePriceEach,
+    updatedAt,
+    isDeleted,
   );
   @override
   bool operator ==(Object other) =>
@@ -2342,7 +2804,9 @@ class ServicePart extends DataClass implements Insertable<ServicePart> {
           other.partId == this.partId &&
           other.quantity == this.quantity &&
           other.priceEach == this.priceEach &&
-          other.purchasePriceEach == this.purchasePriceEach);
+          other.purchasePriceEach == this.purchasePriceEach &&
+          other.updatedAt == this.updatedAt &&
+          other.isDeleted == this.isDeleted);
 }
 
 class ServicePartsCompanion extends UpdateCompanion<ServicePart> {
@@ -2352,6 +2816,8 @@ class ServicePartsCompanion extends UpdateCompanion<ServicePart> {
   final Value<int> quantity;
   final Value<double> priceEach;
   final Value<double> purchasePriceEach;
+  final Value<String> updatedAt;
+  final Value<bool> isDeleted;
   final Value<int> rowid;
   const ServicePartsCompanion({
     this.id = const Value.absent(),
@@ -2360,6 +2826,8 @@ class ServicePartsCompanion extends UpdateCompanion<ServicePart> {
     this.quantity = const Value.absent(),
     this.priceEach = const Value.absent(),
     this.purchasePriceEach = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.isDeleted = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   ServicePartsCompanion.insert({
@@ -2369,6 +2837,8 @@ class ServicePartsCompanion extends UpdateCompanion<ServicePart> {
     required int quantity,
     required double priceEach,
     this.purchasePriceEach = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.isDeleted = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        serviceId = Value(serviceId),
@@ -2382,6 +2852,8 @@ class ServicePartsCompanion extends UpdateCompanion<ServicePart> {
     Expression<int>? quantity,
     Expression<double>? priceEach,
     Expression<double>? purchasePriceEach,
+    Expression<String>? updatedAt,
+    Expression<bool>? isDeleted,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -2391,6 +2863,8 @@ class ServicePartsCompanion extends UpdateCompanion<ServicePart> {
       if (quantity != null) 'quantity': quantity,
       if (priceEach != null) 'price_each': priceEach,
       if (purchasePriceEach != null) 'purchase_price_each': purchasePriceEach,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (isDeleted != null) 'is_deleted': isDeleted,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -2402,6 +2876,8 @@ class ServicePartsCompanion extends UpdateCompanion<ServicePart> {
     Value<int>? quantity,
     Value<double>? priceEach,
     Value<double>? purchasePriceEach,
+    Value<String>? updatedAt,
+    Value<bool>? isDeleted,
     Value<int>? rowid,
   }) {
     return ServicePartsCompanion(
@@ -2411,6 +2887,8 @@ class ServicePartsCompanion extends UpdateCompanion<ServicePart> {
       quantity: quantity ?? this.quantity,
       priceEach: priceEach ?? this.priceEach,
       purchasePriceEach: purchasePriceEach ?? this.purchasePriceEach,
+      updatedAt: updatedAt ?? this.updatedAt,
+      isDeleted: isDeleted ?? this.isDeleted,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -2436,6 +2914,12 @@ class ServicePartsCompanion extends UpdateCompanion<ServicePart> {
     if (purchasePriceEach.present) {
       map['purchase_price_each'] = Variable<double>(purchasePriceEach.value);
     }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<String>(updatedAt.value);
+    }
+    if (isDeleted.present) {
+      map['is_deleted'] = Variable<bool>(isDeleted.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -2451,6 +2935,8 @@ class ServicePartsCompanion extends UpdateCompanion<ServicePart> {
           ..write('quantity: $quantity, ')
           ..write('priceEach: $priceEach, ')
           ..write('purchasePriceEach: $purchasePriceEach, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('isDeleted: $isDeleted, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -2548,6 +3034,33 @@ class $StockMovementsTable extends StockMovements
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<String> updatedAt = GeneratedColumn<String>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _isDeletedMeta = const VerificationMeta(
+    'isDeleted',
+  );
+  @override
+  late final GeneratedColumn<bool> isDeleted = GeneratedColumn<bool>(
+    'is_deleted',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("is_deleted" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -2558,6 +3071,8 @@ class $StockMovementsTable extends StockMovements
     referenceId,
     notes,
     createdDate,
+    updatedAt,
+    isDeleted,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -2643,6 +3158,18 @@ class $StockMovementsTable extends StockMovements
     } else if (isInserting) {
       context.missing(_createdDateMeta);
     }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    }
+    if (data.containsKey('is_deleted')) {
+      context.handle(
+        _isDeletedMeta,
+        isDeleted.isAcceptableOrUnknown(data['is_deleted']!, _isDeletedMeta),
+      );
+    }
     return context;
   }
 
@@ -2684,6 +3211,14 @@ class $StockMovementsTable extends StockMovements
         DriftSqlType.string,
         data['${effectivePrefix}created_date'],
       )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}updated_at'],
+      )!,
+      isDeleted: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}is_deleted'],
+      )!,
     );
   }
 
@@ -2702,6 +3237,8 @@ class StockMovement extends DataClass implements Insertable<StockMovement> {
   final String? referenceId;
   final String? notes;
   final String createdDate;
+  final String updatedAt;
+  final bool isDeleted;
   const StockMovement({
     required this.id,
     required this.partId,
@@ -2711,6 +3248,8 @@ class StockMovement extends DataClass implements Insertable<StockMovement> {
     this.referenceId,
     this.notes,
     required this.createdDate,
+    required this.updatedAt,
+    required this.isDeleted,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -2727,6 +3266,8 @@ class StockMovement extends DataClass implements Insertable<StockMovement> {
       map['notes'] = Variable<String>(notes);
     }
     map['created_date'] = Variable<String>(createdDate);
+    map['updated_at'] = Variable<String>(updatedAt);
+    map['is_deleted'] = Variable<bool>(isDeleted);
     return map;
   }
 
@@ -2744,6 +3285,8 @@ class StockMovement extends DataClass implements Insertable<StockMovement> {
           ? const Value.absent()
           : Value(notes),
       createdDate: Value(createdDate),
+      updatedAt: Value(updatedAt),
+      isDeleted: Value(isDeleted),
     );
   }
 
@@ -2761,6 +3304,8 @@ class StockMovement extends DataClass implements Insertable<StockMovement> {
       referenceId: serializer.fromJson<String?>(json['referenceId']),
       notes: serializer.fromJson<String?>(json['notes']),
       createdDate: serializer.fromJson<String>(json['createdDate']),
+      updatedAt: serializer.fromJson<String>(json['updatedAt']),
+      isDeleted: serializer.fromJson<bool>(json['isDeleted']),
     );
   }
   @override
@@ -2775,6 +3320,8 @@ class StockMovement extends DataClass implements Insertable<StockMovement> {
       'referenceId': serializer.toJson<String?>(referenceId),
       'notes': serializer.toJson<String?>(notes),
       'createdDate': serializer.toJson<String>(createdDate),
+      'updatedAt': serializer.toJson<String>(updatedAt),
+      'isDeleted': serializer.toJson<bool>(isDeleted),
     };
   }
 
@@ -2787,6 +3334,8 @@ class StockMovement extends DataClass implements Insertable<StockMovement> {
     Value<String?> referenceId = const Value.absent(),
     Value<String?> notes = const Value.absent(),
     String? createdDate,
+    String? updatedAt,
+    bool? isDeleted,
   }) => StockMovement(
     id: id ?? this.id,
     partId: partId ?? this.partId,
@@ -2796,6 +3345,8 @@ class StockMovement extends DataClass implements Insertable<StockMovement> {
     referenceId: referenceId.present ? referenceId.value : this.referenceId,
     notes: notes.present ? notes.value : this.notes,
     createdDate: createdDate ?? this.createdDate,
+    updatedAt: updatedAt ?? this.updatedAt,
+    isDeleted: isDeleted ?? this.isDeleted,
   );
   StockMovement copyWithCompanion(StockMovementsCompanion data) {
     return StockMovement(
@@ -2817,6 +3368,8 @@ class StockMovement extends DataClass implements Insertable<StockMovement> {
       createdDate: data.createdDate.present
           ? data.createdDate.value
           : this.createdDate,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+      isDeleted: data.isDeleted.present ? data.isDeleted.value : this.isDeleted,
     );
   }
 
@@ -2830,7 +3383,9 @@ class StockMovement extends DataClass implements Insertable<StockMovement> {
           ..write('movementType: $movementType, ')
           ..write('referenceId: $referenceId, ')
           ..write('notes: $notes, ')
-          ..write('createdDate: $createdDate')
+          ..write('createdDate: $createdDate, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('isDeleted: $isDeleted')
           ..write(')'))
         .toString();
   }
@@ -2845,6 +3400,8 @@ class StockMovement extends DataClass implements Insertable<StockMovement> {
     referenceId,
     notes,
     createdDate,
+    updatedAt,
+    isDeleted,
   );
   @override
   bool operator ==(Object other) =>
@@ -2857,7 +3414,9 @@ class StockMovement extends DataClass implements Insertable<StockMovement> {
           other.movementType == this.movementType &&
           other.referenceId == this.referenceId &&
           other.notes == this.notes &&
-          other.createdDate == this.createdDate);
+          other.createdDate == this.createdDate &&
+          other.updatedAt == this.updatedAt &&
+          other.isDeleted == this.isDeleted);
 }
 
 class StockMovementsCompanion extends UpdateCompanion<StockMovement> {
@@ -2869,6 +3428,8 @@ class StockMovementsCompanion extends UpdateCompanion<StockMovement> {
   final Value<String?> referenceId;
   final Value<String?> notes;
   final Value<String> createdDate;
+  final Value<String> updatedAt;
+  final Value<bool> isDeleted;
   final Value<int> rowid;
   const StockMovementsCompanion({
     this.id = const Value.absent(),
@@ -2879,6 +3440,8 @@ class StockMovementsCompanion extends UpdateCompanion<StockMovement> {
     this.referenceId = const Value.absent(),
     this.notes = const Value.absent(),
     this.createdDate = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.isDeleted = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   StockMovementsCompanion.insert({
@@ -2890,6 +3453,8 @@ class StockMovementsCompanion extends UpdateCompanion<StockMovement> {
     this.referenceId = const Value.absent(),
     this.notes = const Value.absent(),
     required String createdDate,
+    this.updatedAt = const Value.absent(),
+    this.isDeleted = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        partId = Value(partId),
@@ -2906,6 +3471,8 @@ class StockMovementsCompanion extends UpdateCompanion<StockMovement> {
     Expression<String>? referenceId,
     Expression<String>? notes,
     Expression<String>? createdDate,
+    Expression<String>? updatedAt,
+    Expression<bool>? isDeleted,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -2917,6 +3484,8 @@ class StockMovementsCompanion extends UpdateCompanion<StockMovement> {
       if (referenceId != null) 'reference_id': referenceId,
       if (notes != null) 'notes': notes,
       if (createdDate != null) 'created_date': createdDate,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (isDeleted != null) 'is_deleted': isDeleted,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -2930,6 +3499,8 @@ class StockMovementsCompanion extends UpdateCompanion<StockMovement> {
     Value<String?>? referenceId,
     Value<String?>? notes,
     Value<String>? createdDate,
+    Value<String>? updatedAt,
+    Value<bool>? isDeleted,
     Value<int>? rowid,
   }) {
     return StockMovementsCompanion(
@@ -2941,6 +3512,8 @@ class StockMovementsCompanion extends UpdateCompanion<StockMovement> {
       referenceId: referenceId ?? this.referenceId,
       notes: notes ?? this.notes,
       createdDate: createdDate ?? this.createdDate,
+      updatedAt: updatedAt ?? this.updatedAt,
+      isDeleted: isDeleted ?? this.isDeleted,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -2972,6 +3545,12 @@ class StockMovementsCompanion extends UpdateCompanion<StockMovement> {
     if (createdDate.present) {
       map['created_date'] = Variable<String>(createdDate.value);
     }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<String>(updatedAt.value);
+    }
+    if (isDeleted.present) {
+      map['is_deleted'] = Variable<bool>(isDeleted.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -2989,6 +3568,8 @@ class StockMovementsCompanion extends UpdateCompanion<StockMovement> {
           ..write('referenceId: $referenceId, ')
           ..write('notes: $notes, ')
           ..write('createdDate: $createdDate, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('isDeleted: $isDeleted, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -3069,6 +3650,33 @@ class $InvoicesTable extends Invoices with TableInfo<$InvoicesTable, Invoice> {
     requiredDuringInsert: false,
     defaultValue: const Constant(0.0),
   );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<String> updatedAt = GeneratedColumn<String>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _isDeletedMeta = const VerificationMeta(
+    'isDeleted',
+  );
+  @override
+  late final GeneratedColumn<bool> isDeleted = GeneratedColumn<bool>(
+    'is_deleted',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("is_deleted" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -3077,6 +3685,8 @@ class $InvoicesTable extends Invoices with TableInfo<$InvoicesTable, Invoice> {
     totalAmount,
     createdDate,
     advanceAmount,
+    updatedAt,
+    isDeleted,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -3145,6 +3755,18 @@ class $InvoicesTable extends Invoices with TableInfo<$InvoicesTable, Invoice> {
         ),
       );
     }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    }
+    if (data.containsKey('is_deleted')) {
+      context.handle(
+        _isDeletedMeta,
+        isDeleted.isAcceptableOrUnknown(data['is_deleted']!, _isDeletedMeta),
+      );
+    }
     return context;
   }
 
@@ -3178,6 +3800,14 @@ class $InvoicesTable extends Invoices with TableInfo<$InvoicesTable, Invoice> {
         DriftSqlType.double,
         data['${effectivePrefix}advance_amount'],
       )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}updated_at'],
+      )!,
+      isDeleted: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}is_deleted'],
+      )!,
     );
   }
 
@@ -3194,6 +3824,8 @@ class Invoice extends DataClass implements Insertable<Invoice> {
   final double totalAmount;
   final String createdDate;
   final double advanceAmount;
+  final String updatedAt;
+  final bool isDeleted;
   const Invoice({
     required this.id,
     required this.invoiceNumber,
@@ -3201,6 +3833,8 @@ class Invoice extends DataClass implements Insertable<Invoice> {
     required this.totalAmount,
     required this.createdDate,
     required this.advanceAmount,
+    required this.updatedAt,
+    required this.isDeleted,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -3211,6 +3845,8 @@ class Invoice extends DataClass implements Insertable<Invoice> {
     map['total_amount'] = Variable<double>(totalAmount);
     map['created_date'] = Variable<String>(createdDate);
     map['advance_amount'] = Variable<double>(advanceAmount);
+    map['updated_at'] = Variable<String>(updatedAt);
+    map['is_deleted'] = Variable<bool>(isDeleted);
     return map;
   }
 
@@ -3222,6 +3858,8 @@ class Invoice extends DataClass implements Insertable<Invoice> {
       totalAmount: Value(totalAmount),
       createdDate: Value(createdDate),
       advanceAmount: Value(advanceAmount),
+      updatedAt: Value(updatedAt),
+      isDeleted: Value(isDeleted),
     );
   }
 
@@ -3237,6 +3875,8 @@ class Invoice extends DataClass implements Insertable<Invoice> {
       totalAmount: serializer.fromJson<double>(json['totalAmount']),
       createdDate: serializer.fromJson<String>(json['createdDate']),
       advanceAmount: serializer.fromJson<double>(json['advanceAmount']),
+      updatedAt: serializer.fromJson<String>(json['updatedAt']),
+      isDeleted: serializer.fromJson<bool>(json['isDeleted']),
     );
   }
   @override
@@ -3249,6 +3889,8 @@ class Invoice extends DataClass implements Insertable<Invoice> {
       'totalAmount': serializer.toJson<double>(totalAmount),
       'createdDate': serializer.toJson<String>(createdDate),
       'advanceAmount': serializer.toJson<double>(advanceAmount),
+      'updatedAt': serializer.toJson<String>(updatedAt),
+      'isDeleted': serializer.toJson<bool>(isDeleted),
     };
   }
 
@@ -3259,6 +3901,8 @@ class Invoice extends DataClass implements Insertable<Invoice> {
     double? totalAmount,
     String? createdDate,
     double? advanceAmount,
+    String? updatedAt,
+    bool? isDeleted,
   }) => Invoice(
     id: id ?? this.id,
     invoiceNumber: invoiceNumber ?? this.invoiceNumber,
@@ -3266,6 +3910,8 @@ class Invoice extends DataClass implements Insertable<Invoice> {
     totalAmount: totalAmount ?? this.totalAmount,
     createdDate: createdDate ?? this.createdDate,
     advanceAmount: advanceAmount ?? this.advanceAmount,
+    updatedAt: updatedAt ?? this.updatedAt,
+    isDeleted: isDeleted ?? this.isDeleted,
   );
   Invoice copyWithCompanion(InvoicesCompanion data) {
     return Invoice(
@@ -3283,6 +3929,8 @@ class Invoice extends DataClass implements Insertable<Invoice> {
       advanceAmount: data.advanceAmount.present
           ? data.advanceAmount.value
           : this.advanceAmount,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+      isDeleted: data.isDeleted.present ? data.isDeleted.value : this.isDeleted,
     );
   }
 
@@ -3294,7 +3942,9 @@ class Invoice extends DataClass implements Insertable<Invoice> {
           ..write('serviceId: $serviceId, ')
           ..write('totalAmount: $totalAmount, ')
           ..write('createdDate: $createdDate, ')
-          ..write('advanceAmount: $advanceAmount')
+          ..write('advanceAmount: $advanceAmount, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('isDeleted: $isDeleted')
           ..write(')'))
         .toString();
   }
@@ -3307,6 +3957,8 @@ class Invoice extends DataClass implements Insertable<Invoice> {
     totalAmount,
     createdDate,
     advanceAmount,
+    updatedAt,
+    isDeleted,
   );
   @override
   bool operator ==(Object other) =>
@@ -3317,7 +3969,9 @@ class Invoice extends DataClass implements Insertable<Invoice> {
           other.serviceId == this.serviceId &&
           other.totalAmount == this.totalAmount &&
           other.createdDate == this.createdDate &&
-          other.advanceAmount == this.advanceAmount);
+          other.advanceAmount == this.advanceAmount &&
+          other.updatedAt == this.updatedAt &&
+          other.isDeleted == this.isDeleted);
 }
 
 class InvoicesCompanion extends UpdateCompanion<Invoice> {
@@ -3327,6 +3981,8 @@ class InvoicesCompanion extends UpdateCompanion<Invoice> {
   final Value<double> totalAmount;
   final Value<String> createdDate;
   final Value<double> advanceAmount;
+  final Value<String> updatedAt;
+  final Value<bool> isDeleted;
   final Value<int> rowid;
   const InvoicesCompanion({
     this.id = const Value.absent(),
@@ -3335,6 +3991,8 @@ class InvoicesCompanion extends UpdateCompanion<Invoice> {
     this.totalAmount = const Value.absent(),
     this.createdDate = const Value.absent(),
     this.advanceAmount = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.isDeleted = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   InvoicesCompanion.insert({
@@ -3344,6 +4002,8 @@ class InvoicesCompanion extends UpdateCompanion<Invoice> {
     required double totalAmount,
     required String createdDate,
     this.advanceAmount = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.isDeleted = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        invoiceNumber = Value(invoiceNumber),
@@ -3357,6 +4017,8 @@ class InvoicesCompanion extends UpdateCompanion<Invoice> {
     Expression<double>? totalAmount,
     Expression<String>? createdDate,
     Expression<double>? advanceAmount,
+    Expression<String>? updatedAt,
+    Expression<bool>? isDeleted,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -3366,6 +4028,8 @@ class InvoicesCompanion extends UpdateCompanion<Invoice> {
       if (totalAmount != null) 'total_amount': totalAmount,
       if (createdDate != null) 'created_date': createdDate,
       if (advanceAmount != null) 'advance_amount': advanceAmount,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (isDeleted != null) 'is_deleted': isDeleted,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -3377,6 +4041,8 @@ class InvoicesCompanion extends UpdateCompanion<Invoice> {
     Value<double>? totalAmount,
     Value<String>? createdDate,
     Value<double>? advanceAmount,
+    Value<String>? updatedAt,
+    Value<bool>? isDeleted,
     Value<int>? rowid,
   }) {
     return InvoicesCompanion(
@@ -3386,6 +4052,8 @@ class InvoicesCompanion extends UpdateCompanion<Invoice> {
       totalAmount: totalAmount ?? this.totalAmount,
       createdDate: createdDate ?? this.createdDate,
       advanceAmount: advanceAmount ?? this.advanceAmount,
+      updatedAt: updatedAt ?? this.updatedAt,
+      isDeleted: isDeleted ?? this.isDeleted,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -3411,6 +4079,12 @@ class InvoicesCompanion extends UpdateCompanion<Invoice> {
     if (advanceAmount.present) {
       map['advance_amount'] = Variable<double>(advanceAmount.value);
     }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<String>(updatedAt.value);
+    }
+    if (isDeleted.present) {
+      map['is_deleted'] = Variable<bool>(isDeleted.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -3426,6 +4100,8 @@ class InvoicesCompanion extends UpdateCompanion<Invoice> {
           ..write('totalAmount: $totalAmount, ')
           ..write('createdDate: $createdDate, ')
           ..write('advanceAmount: $advanceAmount, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('isDeleted: $isDeleted, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -3501,6 +4177,33 @@ class $ExpensesTable extends Expenses with TableInfo<$ExpensesTable, Expense> {
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<String> updatedAt = GeneratedColumn<String>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _isDeletedMeta = const VerificationMeta(
+    'isDeleted',
+  );
+  @override
+  late final GeneratedColumn<bool> isDeleted = GeneratedColumn<bool>(
+    'is_deleted',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("is_deleted" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -3509,6 +4212,8 @@ class $ExpensesTable extends Expenses with TableInfo<$ExpensesTable, Expense> {
     amount,
     note,
     entryDate,
+    updatedAt,
+    isDeleted,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -3563,6 +4268,18 @@ class $ExpensesTable extends Expenses with TableInfo<$ExpensesTable, Expense> {
     } else if (isInserting) {
       context.missing(_entryDateMeta);
     }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    }
+    if (data.containsKey('is_deleted')) {
+      context.handle(
+        _isDeletedMeta,
+        isDeleted.isAcceptableOrUnknown(data['is_deleted']!, _isDeletedMeta),
+      );
+    }
     return context;
   }
 
@@ -3596,6 +4313,14 @@ class $ExpensesTable extends Expenses with TableInfo<$ExpensesTable, Expense> {
         DriftSqlType.string,
         data['${effectivePrefix}entry_date'],
       )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}updated_at'],
+      )!,
+      isDeleted: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}is_deleted'],
+      )!,
     );
   }
 
@@ -3612,6 +4337,8 @@ class Expense extends DataClass implements Insertable<Expense> {
   final double amount;
   final String? note;
   final String entryDate;
+  final String updatedAt;
+  final bool isDeleted;
   const Expense({
     required this.id,
     required this.category,
@@ -3619,6 +4346,8 @@ class Expense extends DataClass implements Insertable<Expense> {
     required this.amount,
     this.note,
     required this.entryDate,
+    required this.updatedAt,
+    required this.isDeleted,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -3631,6 +4360,8 @@ class Expense extends DataClass implements Insertable<Expense> {
       map['note'] = Variable<String>(note);
     }
     map['entry_date'] = Variable<String>(entryDate);
+    map['updated_at'] = Variable<String>(updatedAt);
+    map['is_deleted'] = Variable<bool>(isDeleted);
     return map;
   }
 
@@ -3642,6 +4373,8 @@ class Expense extends DataClass implements Insertable<Expense> {
       amount: Value(amount),
       note: note == null && nullToAbsent ? const Value.absent() : Value(note),
       entryDate: Value(entryDate),
+      updatedAt: Value(updatedAt),
+      isDeleted: Value(isDeleted),
     );
   }
 
@@ -3657,6 +4390,8 @@ class Expense extends DataClass implements Insertable<Expense> {
       amount: serializer.fromJson<double>(json['amount']),
       note: serializer.fromJson<String?>(json['note']),
       entryDate: serializer.fromJson<String>(json['entryDate']),
+      updatedAt: serializer.fromJson<String>(json['updatedAt']),
+      isDeleted: serializer.fromJson<bool>(json['isDeleted']),
     );
   }
   @override
@@ -3669,6 +4404,8 @@ class Expense extends DataClass implements Insertable<Expense> {
       'amount': serializer.toJson<double>(amount),
       'note': serializer.toJson<String?>(note),
       'entryDate': serializer.toJson<String>(entryDate),
+      'updatedAt': serializer.toJson<String>(updatedAt),
+      'isDeleted': serializer.toJson<bool>(isDeleted),
     };
   }
 
@@ -3679,6 +4416,8 @@ class Expense extends DataClass implements Insertable<Expense> {
     double? amount,
     Value<String?> note = const Value.absent(),
     String? entryDate,
+    String? updatedAt,
+    bool? isDeleted,
   }) => Expense(
     id: id ?? this.id,
     category: category ?? this.category,
@@ -3686,6 +4425,8 @@ class Expense extends DataClass implements Insertable<Expense> {
     amount: amount ?? this.amount,
     note: note.present ? note.value : this.note,
     entryDate: entryDate ?? this.entryDate,
+    updatedAt: updatedAt ?? this.updatedAt,
+    isDeleted: isDeleted ?? this.isDeleted,
   );
   Expense copyWithCompanion(ExpensesCompanion data) {
     return Expense(
@@ -3697,6 +4438,8 @@ class Expense extends DataClass implements Insertable<Expense> {
       amount: data.amount.present ? data.amount.value : this.amount,
       note: data.note.present ? data.note.value : this.note,
       entryDate: data.entryDate.present ? data.entryDate.value : this.entryDate,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+      isDeleted: data.isDeleted.present ? data.isDeleted.value : this.isDeleted,
     );
   }
 
@@ -3708,14 +4451,24 @@ class Expense extends DataClass implements Insertable<Expense> {
           ..write('isPersonal: $isPersonal, ')
           ..write('amount: $amount, ')
           ..write('note: $note, ')
-          ..write('entryDate: $entryDate')
+          ..write('entryDate: $entryDate, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('isDeleted: $isDeleted')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode =>
-      Object.hash(id, category, isPersonal, amount, note, entryDate);
+  int get hashCode => Object.hash(
+    id,
+    category,
+    isPersonal,
+    amount,
+    note,
+    entryDate,
+    updatedAt,
+    isDeleted,
+  );
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -3725,7 +4478,9 @@ class Expense extends DataClass implements Insertable<Expense> {
           other.isPersonal == this.isPersonal &&
           other.amount == this.amount &&
           other.note == this.note &&
-          other.entryDate == this.entryDate);
+          other.entryDate == this.entryDate &&
+          other.updatedAt == this.updatedAt &&
+          other.isDeleted == this.isDeleted);
 }
 
 class ExpensesCompanion extends UpdateCompanion<Expense> {
@@ -3735,6 +4490,8 @@ class ExpensesCompanion extends UpdateCompanion<Expense> {
   final Value<double> amount;
   final Value<String?> note;
   final Value<String> entryDate;
+  final Value<String> updatedAt;
+  final Value<bool> isDeleted;
   final Value<int> rowid;
   const ExpensesCompanion({
     this.id = const Value.absent(),
@@ -3743,6 +4500,8 @@ class ExpensesCompanion extends UpdateCompanion<Expense> {
     this.amount = const Value.absent(),
     this.note = const Value.absent(),
     this.entryDate = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.isDeleted = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   ExpensesCompanion.insert({
@@ -3752,6 +4511,8 @@ class ExpensesCompanion extends UpdateCompanion<Expense> {
     required double amount,
     this.note = const Value.absent(),
     required String entryDate,
+    this.updatedAt = const Value.absent(),
+    this.isDeleted = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        category = Value(category),
@@ -3764,6 +4525,8 @@ class ExpensesCompanion extends UpdateCompanion<Expense> {
     Expression<double>? amount,
     Expression<String>? note,
     Expression<String>? entryDate,
+    Expression<String>? updatedAt,
+    Expression<bool>? isDeleted,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -3773,6 +4536,8 @@ class ExpensesCompanion extends UpdateCompanion<Expense> {
       if (amount != null) 'amount': amount,
       if (note != null) 'note': note,
       if (entryDate != null) 'entry_date': entryDate,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (isDeleted != null) 'is_deleted': isDeleted,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -3784,6 +4549,8 @@ class ExpensesCompanion extends UpdateCompanion<Expense> {
     Value<double>? amount,
     Value<String?>? note,
     Value<String>? entryDate,
+    Value<String>? updatedAt,
+    Value<bool>? isDeleted,
     Value<int>? rowid,
   }) {
     return ExpensesCompanion(
@@ -3793,6 +4560,8 @@ class ExpensesCompanion extends UpdateCompanion<Expense> {
       amount: amount ?? this.amount,
       note: note ?? this.note,
       entryDate: entryDate ?? this.entryDate,
+      updatedAt: updatedAt ?? this.updatedAt,
+      isDeleted: isDeleted ?? this.isDeleted,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -3818,6 +4587,12 @@ class ExpensesCompanion extends UpdateCompanion<Expense> {
     if (entryDate.present) {
       map['entry_date'] = Variable<String>(entryDate.value);
     }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<String>(updatedAt.value);
+    }
+    if (isDeleted.present) {
+      map['is_deleted'] = Variable<bool>(isDeleted.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -3833,6 +4608,8 @@ class ExpensesCompanion extends UpdateCompanion<Expense> {
           ..write('amount: $amount, ')
           ..write('note: $note, ')
           ..write('entryDate: $entryDate, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('isDeleted: $isDeleted, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -3874,8 +4651,41 @@ class $EmployeesTable extends Employees
     type: DriftSqlType.double,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
   @override
-  List<GeneratedColumn> get $columns => [id, name, monthlySalary];
+  late final GeneratedColumn<String> updatedAt = GeneratedColumn<String>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _isDeletedMeta = const VerificationMeta(
+    'isDeleted',
+  );
+  @override
+  late final GeneratedColumn<bool> isDeleted = GeneratedColumn<bool>(
+    'is_deleted',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("is_deleted" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    name,
+    monthlySalary,
+    updatedAt,
+    isDeleted,
+  ];
   @override
   String get aliasedName => _alias ?? actualTableName;
   @override
@@ -3912,6 +4722,18 @@ class $EmployeesTable extends Employees
     } else if (isInserting) {
       context.missing(_monthlySalaryMeta);
     }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    }
+    if (data.containsKey('is_deleted')) {
+      context.handle(
+        _isDeletedMeta,
+        isDeleted.isAcceptableOrUnknown(data['is_deleted']!, _isDeletedMeta),
+      );
+    }
     return context;
   }
 
@@ -3933,6 +4755,14 @@ class $EmployeesTable extends Employees
         DriftSqlType.double,
         data['${effectivePrefix}monthly_salary'],
       )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}updated_at'],
+      )!,
+      isDeleted: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}is_deleted'],
+      )!,
     );
   }
 
@@ -3946,10 +4776,14 @@ class Employee extends DataClass implements Insertable<Employee> {
   final String id;
   final String name;
   final double monthlySalary;
+  final String updatedAt;
+  final bool isDeleted;
   const Employee({
     required this.id,
     required this.name,
     required this.monthlySalary,
+    required this.updatedAt,
+    required this.isDeleted,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -3957,6 +4791,8 @@ class Employee extends DataClass implements Insertable<Employee> {
     map['id'] = Variable<String>(id);
     map['name'] = Variable<String>(name);
     map['monthly_salary'] = Variable<double>(monthlySalary);
+    map['updated_at'] = Variable<String>(updatedAt);
+    map['is_deleted'] = Variable<bool>(isDeleted);
     return map;
   }
 
@@ -3965,6 +4801,8 @@ class Employee extends DataClass implements Insertable<Employee> {
       id: Value(id),
       name: Value(name),
       monthlySalary: Value(monthlySalary),
+      updatedAt: Value(updatedAt),
+      isDeleted: Value(isDeleted),
     );
   }
 
@@ -3977,6 +4815,8 @@ class Employee extends DataClass implements Insertable<Employee> {
       id: serializer.fromJson<String>(json['id']),
       name: serializer.fromJson<String>(json['name']),
       monthlySalary: serializer.fromJson<double>(json['monthlySalary']),
+      updatedAt: serializer.fromJson<String>(json['updatedAt']),
+      isDeleted: serializer.fromJson<bool>(json['isDeleted']),
     );
   }
   @override
@@ -3986,15 +4826,24 @@ class Employee extends DataClass implements Insertable<Employee> {
       'id': serializer.toJson<String>(id),
       'name': serializer.toJson<String>(name),
       'monthlySalary': serializer.toJson<double>(monthlySalary),
+      'updatedAt': serializer.toJson<String>(updatedAt),
+      'isDeleted': serializer.toJson<bool>(isDeleted),
     };
   }
 
-  Employee copyWith({String? id, String? name, double? monthlySalary}) =>
-      Employee(
-        id: id ?? this.id,
-        name: name ?? this.name,
-        monthlySalary: monthlySalary ?? this.monthlySalary,
-      );
+  Employee copyWith({
+    String? id,
+    String? name,
+    double? monthlySalary,
+    String? updatedAt,
+    bool? isDeleted,
+  }) => Employee(
+    id: id ?? this.id,
+    name: name ?? this.name,
+    monthlySalary: monthlySalary ?? this.monthlySalary,
+    updatedAt: updatedAt ?? this.updatedAt,
+    isDeleted: isDeleted ?? this.isDeleted,
+  );
   Employee copyWithCompanion(EmployeesCompanion data) {
     return Employee(
       id: data.id.present ? data.id.value : this.id,
@@ -4002,6 +4851,8 @@ class Employee extends DataClass implements Insertable<Employee> {
       monthlySalary: data.monthlySalary.present
           ? data.monthlySalary.value
           : this.monthlySalary,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+      isDeleted: data.isDeleted.present ? data.isDeleted.value : this.isDeleted,
     );
   }
 
@@ -4010,37 +4861,48 @@ class Employee extends DataClass implements Insertable<Employee> {
     return (StringBuffer('Employee(')
           ..write('id: $id, ')
           ..write('name: $name, ')
-          ..write('monthlySalary: $monthlySalary')
+          ..write('monthlySalary: $monthlySalary, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('isDeleted: $isDeleted')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(id, name, monthlySalary);
+  int get hashCode =>
+      Object.hash(id, name, monthlySalary, updatedAt, isDeleted);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       (other is Employee &&
           other.id == this.id &&
           other.name == this.name &&
-          other.monthlySalary == this.monthlySalary);
+          other.monthlySalary == this.monthlySalary &&
+          other.updatedAt == this.updatedAt &&
+          other.isDeleted == this.isDeleted);
 }
 
 class EmployeesCompanion extends UpdateCompanion<Employee> {
   final Value<String> id;
   final Value<String> name;
   final Value<double> monthlySalary;
+  final Value<String> updatedAt;
+  final Value<bool> isDeleted;
   final Value<int> rowid;
   const EmployeesCompanion({
     this.id = const Value.absent(),
     this.name = const Value.absent(),
     this.monthlySalary = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.isDeleted = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   EmployeesCompanion.insert({
     required String id,
     required String name,
     required double monthlySalary,
+    this.updatedAt = const Value.absent(),
+    this.isDeleted = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        name = Value(name),
@@ -4049,12 +4911,16 @@ class EmployeesCompanion extends UpdateCompanion<Employee> {
     Expression<String>? id,
     Expression<String>? name,
     Expression<double>? monthlySalary,
+    Expression<String>? updatedAt,
+    Expression<bool>? isDeleted,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
       if (name != null) 'name': name,
       if (monthlySalary != null) 'monthly_salary': monthlySalary,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (isDeleted != null) 'is_deleted': isDeleted,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -4063,12 +4929,16 @@ class EmployeesCompanion extends UpdateCompanion<Employee> {
     Value<String>? id,
     Value<String>? name,
     Value<double>? monthlySalary,
+    Value<String>? updatedAt,
+    Value<bool>? isDeleted,
     Value<int>? rowid,
   }) {
     return EmployeesCompanion(
       id: id ?? this.id,
       name: name ?? this.name,
       monthlySalary: monthlySalary ?? this.monthlySalary,
+      updatedAt: updatedAt ?? this.updatedAt,
+      isDeleted: isDeleted ?? this.isDeleted,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -4085,6 +4955,12 @@ class EmployeesCompanion extends UpdateCompanion<Employee> {
     if (monthlySalary.present) {
       map['monthly_salary'] = Variable<double>(monthlySalary.value);
     }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<String>(updatedAt.value);
+    }
+    if (isDeleted.present) {
+      map['is_deleted'] = Variable<bool>(isDeleted.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -4097,6 +4973,8 @@ class EmployeesCompanion extends UpdateCompanion<Employee> {
           ..write('id: $id, ')
           ..write('name: $name, ')
           ..write('monthlySalary: $monthlySalary, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('isDeleted: $isDeleted, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -4161,6 +5039,33 @@ class $SalaryPaymentsTable extends SalaryPayments
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<String> updatedAt = GeneratedColumn<String>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _isDeletedMeta = const VerificationMeta(
+    'isDeleted',
+  );
+  @override
+  late final GeneratedColumn<bool> isDeleted = GeneratedColumn<bool>(
+    'is_deleted',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("is_deleted" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -4168,6 +5073,8 @@ class $SalaryPaymentsTable extends SalaryPayments
     amount,
     paymentDate,
     status,
+    updatedAt,
+    isDeleted,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -4221,6 +5128,18 @@ class $SalaryPaymentsTable extends SalaryPayments
     } else if (isInserting) {
       context.missing(_statusMeta);
     }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    }
+    if (data.containsKey('is_deleted')) {
+      context.handle(
+        _isDeletedMeta,
+        isDeleted.isAcceptableOrUnknown(data['is_deleted']!, _isDeletedMeta),
+      );
+    }
     return context;
   }
 
@@ -4250,6 +5169,14 @@ class $SalaryPaymentsTable extends SalaryPayments
         DriftSqlType.string,
         data['${effectivePrefix}status'],
       )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}updated_at'],
+      )!,
+      isDeleted: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}is_deleted'],
+      )!,
     );
   }
 
@@ -4265,12 +5192,16 @@ class SalaryPayment extends DataClass implements Insertable<SalaryPayment> {
   final double amount;
   final String paymentDate;
   final String status;
+  final String updatedAt;
+  final bool isDeleted;
   const SalaryPayment({
     required this.id,
     required this.employeeId,
     required this.amount,
     required this.paymentDate,
     required this.status,
+    required this.updatedAt,
+    required this.isDeleted,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -4280,6 +5211,8 @@ class SalaryPayment extends DataClass implements Insertable<SalaryPayment> {
     map['amount'] = Variable<double>(amount);
     map['payment_date'] = Variable<String>(paymentDate);
     map['status'] = Variable<String>(status);
+    map['updated_at'] = Variable<String>(updatedAt);
+    map['is_deleted'] = Variable<bool>(isDeleted);
     return map;
   }
 
@@ -4290,6 +5223,8 @@ class SalaryPayment extends DataClass implements Insertable<SalaryPayment> {
       amount: Value(amount),
       paymentDate: Value(paymentDate),
       status: Value(status),
+      updatedAt: Value(updatedAt),
+      isDeleted: Value(isDeleted),
     );
   }
 
@@ -4304,6 +5239,8 @@ class SalaryPayment extends DataClass implements Insertable<SalaryPayment> {
       amount: serializer.fromJson<double>(json['amount']),
       paymentDate: serializer.fromJson<String>(json['paymentDate']),
       status: serializer.fromJson<String>(json['status']),
+      updatedAt: serializer.fromJson<String>(json['updatedAt']),
+      isDeleted: serializer.fromJson<bool>(json['isDeleted']),
     );
   }
   @override
@@ -4315,6 +5252,8 @@ class SalaryPayment extends DataClass implements Insertable<SalaryPayment> {
       'amount': serializer.toJson<double>(amount),
       'paymentDate': serializer.toJson<String>(paymentDate),
       'status': serializer.toJson<String>(status),
+      'updatedAt': serializer.toJson<String>(updatedAt),
+      'isDeleted': serializer.toJson<bool>(isDeleted),
     };
   }
 
@@ -4324,12 +5263,16 @@ class SalaryPayment extends DataClass implements Insertable<SalaryPayment> {
     double? amount,
     String? paymentDate,
     String? status,
+    String? updatedAt,
+    bool? isDeleted,
   }) => SalaryPayment(
     id: id ?? this.id,
     employeeId: employeeId ?? this.employeeId,
     amount: amount ?? this.amount,
     paymentDate: paymentDate ?? this.paymentDate,
     status: status ?? this.status,
+    updatedAt: updatedAt ?? this.updatedAt,
+    isDeleted: isDeleted ?? this.isDeleted,
   );
   SalaryPayment copyWithCompanion(SalaryPaymentsCompanion data) {
     return SalaryPayment(
@@ -4342,6 +5285,8 @@ class SalaryPayment extends DataClass implements Insertable<SalaryPayment> {
           ? data.paymentDate.value
           : this.paymentDate,
       status: data.status.present ? data.status.value : this.status,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+      isDeleted: data.isDeleted.present ? data.isDeleted.value : this.isDeleted,
     );
   }
 
@@ -4352,13 +5297,23 @@ class SalaryPayment extends DataClass implements Insertable<SalaryPayment> {
           ..write('employeeId: $employeeId, ')
           ..write('amount: $amount, ')
           ..write('paymentDate: $paymentDate, ')
-          ..write('status: $status')
+          ..write('status: $status, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('isDeleted: $isDeleted')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(id, employeeId, amount, paymentDate, status);
+  int get hashCode => Object.hash(
+    id,
+    employeeId,
+    amount,
+    paymentDate,
+    status,
+    updatedAt,
+    isDeleted,
+  );
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -4367,7 +5322,9 @@ class SalaryPayment extends DataClass implements Insertable<SalaryPayment> {
           other.employeeId == this.employeeId &&
           other.amount == this.amount &&
           other.paymentDate == this.paymentDate &&
-          other.status == this.status);
+          other.status == this.status &&
+          other.updatedAt == this.updatedAt &&
+          other.isDeleted == this.isDeleted);
 }
 
 class SalaryPaymentsCompanion extends UpdateCompanion<SalaryPayment> {
@@ -4376,6 +5333,8 @@ class SalaryPaymentsCompanion extends UpdateCompanion<SalaryPayment> {
   final Value<double> amount;
   final Value<String> paymentDate;
   final Value<String> status;
+  final Value<String> updatedAt;
+  final Value<bool> isDeleted;
   final Value<int> rowid;
   const SalaryPaymentsCompanion({
     this.id = const Value.absent(),
@@ -4383,6 +5342,8 @@ class SalaryPaymentsCompanion extends UpdateCompanion<SalaryPayment> {
     this.amount = const Value.absent(),
     this.paymentDate = const Value.absent(),
     this.status = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.isDeleted = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   SalaryPaymentsCompanion.insert({
@@ -4391,6 +5352,8 @@ class SalaryPaymentsCompanion extends UpdateCompanion<SalaryPayment> {
     required double amount,
     required String paymentDate,
     required String status,
+    this.updatedAt = const Value.absent(),
+    this.isDeleted = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        employeeId = Value(employeeId),
@@ -4403,6 +5366,8 @@ class SalaryPaymentsCompanion extends UpdateCompanion<SalaryPayment> {
     Expression<double>? amount,
     Expression<String>? paymentDate,
     Expression<String>? status,
+    Expression<String>? updatedAt,
+    Expression<bool>? isDeleted,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -4411,6 +5376,8 @@ class SalaryPaymentsCompanion extends UpdateCompanion<SalaryPayment> {
       if (amount != null) 'amount': amount,
       if (paymentDate != null) 'payment_date': paymentDate,
       if (status != null) 'status': status,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (isDeleted != null) 'is_deleted': isDeleted,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -4421,6 +5388,8 @@ class SalaryPaymentsCompanion extends UpdateCompanion<SalaryPayment> {
     Value<double>? amount,
     Value<String>? paymentDate,
     Value<String>? status,
+    Value<String>? updatedAt,
+    Value<bool>? isDeleted,
     Value<int>? rowid,
   }) {
     return SalaryPaymentsCompanion(
@@ -4429,6 +5398,8 @@ class SalaryPaymentsCompanion extends UpdateCompanion<SalaryPayment> {
       amount: amount ?? this.amount,
       paymentDate: paymentDate ?? this.paymentDate,
       status: status ?? this.status,
+      updatedAt: updatedAt ?? this.updatedAt,
+      isDeleted: isDeleted ?? this.isDeleted,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -4451,6 +5422,12 @@ class SalaryPaymentsCompanion extends UpdateCompanion<SalaryPayment> {
     if (status.present) {
       map['status'] = Variable<String>(status.value);
     }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<String>(updatedAt.value);
+    }
+    if (isDeleted.present) {
+      map['is_deleted'] = Variable<bool>(isDeleted.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -4465,6 +5442,8 @@ class SalaryPaymentsCompanion extends UpdateCompanion<SalaryPayment> {
           ..write('amount: $amount, ')
           ..write('paymentDate: $paymentDate, ')
           ..write('status: $status, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('isDeleted: $isDeleted, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -4529,6 +5508,33 @@ class $AttendancesTable extends Attendances
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<String> updatedAt = GeneratedColumn<String>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _isDeletedMeta = const VerificationMeta(
+    'isDeleted',
+  );
+  @override
+  late final GeneratedColumn<bool> isDeleted = GeneratedColumn<bool>(
+    'is_deleted',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("is_deleted" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -4536,6 +5542,8 @@ class $AttendancesTable extends Attendances
     date,
     status,
     reportingTime,
+    updatedAt,
+    isDeleted,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -4587,6 +5595,18 @@ class $AttendancesTable extends Attendances
         ),
       );
     }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    }
+    if (data.containsKey('is_deleted')) {
+      context.handle(
+        _isDeletedMeta,
+        isDeleted.isAcceptableOrUnknown(data['is_deleted']!, _isDeletedMeta),
+      );
+    }
     return context;
   }
 
@@ -4620,6 +5640,14 @@ class $AttendancesTable extends Attendances
         DriftSqlType.string,
         data['${effectivePrefix}reporting_time'],
       ),
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}updated_at'],
+      )!,
+      isDeleted: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}is_deleted'],
+      )!,
     );
   }
 
@@ -4635,12 +5663,16 @@ class Attendance extends DataClass implements Insertable<Attendance> {
   final String date;
   final String status;
   final String? reportingTime;
+  final String updatedAt;
+  final bool isDeleted;
   const Attendance({
     required this.id,
     required this.employeeId,
     required this.date,
     required this.status,
     this.reportingTime,
+    required this.updatedAt,
+    required this.isDeleted,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -4652,6 +5684,8 @@ class Attendance extends DataClass implements Insertable<Attendance> {
     if (!nullToAbsent || reportingTime != null) {
       map['reporting_time'] = Variable<String>(reportingTime);
     }
+    map['updated_at'] = Variable<String>(updatedAt);
+    map['is_deleted'] = Variable<bool>(isDeleted);
     return map;
   }
 
@@ -4664,6 +5698,8 @@ class Attendance extends DataClass implements Insertable<Attendance> {
       reportingTime: reportingTime == null && nullToAbsent
           ? const Value.absent()
           : Value(reportingTime),
+      updatedAt: Value(updatedAt),
+      isDeleted: Value(isDeleted),
     );
   }
 
@@ -4678,6 +5714,8 @@ class Attendance extends DataClass implements Insertable<Attendance> {
       date: serializer.fromJson<String>(json['date']),
       status: serializer.fromJson<String>(json['status']),
       reportingTime: serializer.fromJson<String?>(json['reportingTime']),
+      updatedAt: serializer.fromJson<String>(json['updatedAt']),
+      isDeleted: serializer.fromJson<bool>(json['isDeleted']),
     );
   }
   @override
@@ -4689,6 +5727,8 @@ class Attendance extends DataClass implements Insertable<Attendance> {
       'date': serializer.toJson<String>(date),
       'status': serializer.toJson<String>(status),
       'reportingTime': serializer.toJson<String?>(reportingTime),
+      'updatedAt': serializer.toJson<String>(updatedAt),
+      'isDeleted': serializer.toJson<bool>(isDeleted),
     };
   }
 
@@ -4698,6 +5738,8 @@ class Attendance extends DataClass implements Insertable<Attendance> {
     String? date,
     String? status,
     Value<String?> reportingTime = const Value.absent(),
+    String? updatedAt,
+    bool? isDeleted,
   }) => Attendance(
     id: id ?? this.id,
     employeeId: employeeId ?? this.employeeId,
@@ -4706,6 +5748,8 @@ class Attendance extends DataClass implements Insertable<Attendance> {
     reportingTime: reportingTime.present
         ? reportingTime.value
         : this.reportingTime,
+    updatedAt: updatedAt ?? this.updatedAt,
+    isDeleted: isDeleted ?? this.isDeleted,
   );
   Attendance copyWithCompanion(AttendancesCompanion data) {
     return Attendance(
@@ -4718,6 +5762,8 @@ class Attendance extends DataClass implements Insertable<Attendance> {
       reportingTime: data.reportingTime.present
           ? data.reportingTime.value
           : this.reportingTime,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+      isDeleted: data.isDeleted.present ? data.isDeleted.value : this.isDeleted,
     );
   }
 
@@ -4728,13 +5774,23 @@ class Attendance extends DataClass implements Insertable<Attendance> {
           ..write('employeeId: $employeeId, ')
           ..write('date: $date, ')
           ..write('status: $status, ')
-          ..write('reportingTime: $reportingTime')
+          ..write('reportingTime: $reportingTime, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('isDeleted: $isDeleted')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(id, employeeId, date, status, reportingTime);
+  int get hashCode => Object.hash(
+    id,
+    employeeId,
+    date,
+    status,
+    reportingTime,
+    updatedAt,
+    isDeleted,
+  );
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -4743,7 +5799,9 @@ class Attendance extends DataClass implements Insertable<Attendance> {
           other.employeeId == this.employeeId &&
           other.date == this.date &&
           other.status == this.status &&
-          other.reportingTime == this.reportingTime);
+          other.reportingTime == this.reportingTime &&
+          other.updatedAt == this.updatedAt &&
+          other.isDeleted == this.isDeleted);
 }
 
 class AttendancesCompanion extends UpdateCompanion<Attendance> {
@@ -4752,6 +5810,8 @@ class AttendancesCompanion extends UpdateCompanion<Attendance> {
   final Value<String> date;
   final Value<String> status;
   final Value<String?> reportingTime;
+  final Value<String> updatedAt;
+  final Value<bool> isDeleted;
   final Value<int> rowid;
   const AttendancesCompanion({
     this.id = const Value.absent(),
@@ -4759,6 +5819,8 @@ class AttendancesCompanion extends UpdateCompanion<Attendance> {
     this.date = const Value.absent(),
     this.status = const Value.absent(),
     this.reportingTime = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.isDeleted = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   AttendancesCompanion.insert({
@@ -4767,6 +5829,8 @@ class AttendancesCompanion extends UpdateCompanion<Attendance> {
     required String date,
     required String status,
     this.reportingTime = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.isDeleted = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        employeeId = Value(employeeId),
@@ -4778,6 +5842,8 @@ class AttendancesCompanion extends UpdateCompanion<Attendance> {
     Expression<String>? date,
     Expression<String>? status,
     Expression<String>? reportingTime,
+    Expression<String>? updatedAt,
+    Expression<bool>? isDeleted,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -4786,6 +5852,8 @@ class AttendancesCompanion extends UpdateCompanion<Attendance> {
       if (date != null) 'date': date,
       if (status != null) 'status': status,
       if (reportingTime != null) 'reporting_time': reportingTime,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (isDeleted != null) 'is_deleted': isDeleted,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -4796,6 +5864,8 @@ class AttendancesCompanion extends UpdateCompanion<Attendance> {
     Value<String>? date,
     Value<String>? status,
     Value<String?>? reportingTime,
+    Value<String>? updatedAt,
+    Value<bool>? isDeleted,
     Value<int>? rowid,
   }) {
     return AttendancesCompanion(
@@ -4804,6 +5874,8 @@ class AttendancesCompanion extends UpdateCompanion<Attendance> {
       date: date ?? this.date,
       status: status ?? this.status,
       reportingTime: reportingTime ?? this.reportingTime,
+      updatedAt: updatedAt ?? this.updatedAt,
+      isDeleted: isDeleted ?? this.isDeleted,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -4826,6 +5898,12 @@ class AttendancesCompanion extends UpdateCompanion<Attendance> {
     if (reportingTime.present) {
       map['reporting_time'] = Variable<String>(reportingTime.value);
     }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<String>(updatedAt.value);
+    }
+    if (isDeleted.present) {
+      map['is_deleted'] = Variable<bool>(isDeleted.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -4840,6 +5918,8 @@ class AttendancesCompanion extends UpdateCompanion<Attendance> {
           ..write('date: $date, ')
           ..write('status: $status, ')
           ..write('reportingTime: $reportingTime, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('isDeleted: $isDeleted, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -4870,8 +5950,35 @@ class $CountersTable extends Counters with TableInfo<$CountersTable, Counter> {
     requiredDuringInsert: false,
     defaultValue: const Constant(0),
   );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
   @override
-  List<GeneratedColumn> get $columns => [name, value];
+  late final GeneratedColumn<String> updatedAt = GeneratedColumn<String>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _isDeletedMeta = const VerificationMeta(
+    'isDeleted',
+  );
+  @override
+  late final GeneratedColumn<bool> isDeleted = GeneratedColumn<bool>(
+    'is_deleted',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("is_deleted" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [name, value, updatedAt, isDeleted];
   @override
   String get aliasedName => _alias ?? actualTableName;
   @override
@@ -4898,6 +6005,18 @@ class $CountersTable extends Counters with TableInfo<$CountersTable, Counter> {
         value.isAcceptableOrUnknown(data['value']!, _valueMeta),
       );
     }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    }
+    if (data.containsKey('is_deleted')) {
+      context.handle(
+        _isDeletedMeta,
+        isDeleted.isAcceptableOrUnknown(data['is_deleted']!, _isDeletedMeta),
+      );
+    }
     return context;
   }
 
@@ -4915,6 +6034,14 @@ class $CountersTable extends Counters with TableInfo<$CountersTable, Counter> {
         DriftSqlType.int,
         data['${effectivePrefix}value'],
       )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}updated_at'],
+      )!,
+      isDeleted: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}is_deleted'],
+      )!,
     );
   }
 
@@ -4927,17 +6054,31 @@ class $CountersTable extends Counters with TableInfo<$CountersTable, Counter> {
 class Counter extends DataClass implements Insertable<Counter> {
   final String name;
   final int value;
-  const Counter({required this.name, required this.value});
+  final String updatedAt;
+  final bool isDeleted;
+  const Counter({
+    required this.name,
+    required this.value,
+    required this.updatedAt,
+    required this.isDeleted,
+  });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
     map['name'] = Variable<String>(name);
     map['value'] = Variable<int>(value);
+    map['updated_at'] = Variable<String>(updatedAt);
+    map['is_deleted'] = Variable<bool>(isDeleted);
     return map;
   }
 
   CountersCompanion toCompanion(bool nullToAbsent) {
-    return CountersCompanion(name: Value(name), value: Value(value));
+    return CountersCompanion(
+      name: Value(name),
+      value: Value(value),
+      updatedAt: Value(updatedAt),
+      isDeleted: Value(isDeleted),
+    );
   }
 
   factory Counter.fromJson(
@@ -4948,6 +6089,8 @@ class Counter extends DataClass implements Insertable<Counter> {
     return Counter(
       name: serializer.fromJson<String>(json['name']),
       value: serializer.fromJson<int>(json['value']),
+      updatedAt: serializer.fromJson<String>(json['updatedAt']),
+      isDeleted: serializer.fromJson<bool>(json['isDeleted']),
     );
   }
   @override
@@ -4956,15 +6099,28 @@ class Counter extends DataClass implements Insertable<Counter> {
     return <String, dynamic>{
       'name': serializer.toJson<String>(name),
       'value': serializer.toJson<int>(value),
+      'updatedAt': serializer.toJson<String>(updatedAt),
+      'isDeleted': serializer.toJson<bool>(isDeleted),
     };
   }
 
-  Counter copyWith({String? name, int? value}) =>
-      Counter(name: name ?? this.name, value: value ?? this.value);
+  Counter copyWith({
+    String? name,
+    int? value,
+    String? updatedAt,
+    bool? isDeleted,
+  }) => Counter(
+    name: name ?? this.name,
+    value: value ?? this.value,
+    updatedAt: updatedAt ?? this.updatedAt,
+    isDeleted: isDeleted ?? this.isDeleted,
+  );
   Counter copyWithCompanion(CountersCompanion data) {
     return Counter(
       name: data.name.present ? data.name.value : this.name,
       value: data.value.present ? data.value.value : this.value,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+      isDeleted: data.isDeleted.present ? data.isDeleted.value : this.isDeleted,
     );
   }
 
@@ -4972,43 +6128,57 @@ class Counter extends DataClass implements Insertable<Counter> {
   String toString() {
     return (StringBuffer('Counter(')
           ..write('name: $name, ')
-          ..write('value: $value')
+          ..write('value: $value, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('isDeleted: $isDeleted')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(name, value);
+  int get hashCode => Object.hash(name, value, updatedAt, isDeleted);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       (other is Counter &&
           other.name == this.name &&
-          other.value == this.value);
+          other.value == this.value &&
+          other.updatedAt == this.updatedAt &&
+          other.isDeleted == this.isDeleted);
 }
 
 class CountersCompanion extends UpdateCompanion<Counter> {
   final Value<String> name;
   final Value<int> value;
+  final Value<String> updatedAt;
+  final Value<bool> isDeleted;
   final Value<int> rowid;
   const CountersCompanion({
     this.name = const Value.absent(),
     this.value = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.isDeleted = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   CountersCompanion.insert({
     required String name,
     this.value = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.isDeleted = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : name = Value(name);
   static Insertable<Counter> custom({
     Expression<String>? name,
     Expression<int>? value,
+    Expression<String>? updatedAt,
+    Expression<bool>? isDeleted,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
       if (name != null) 'name': name,
       if (value != null) 'value': value,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (isDeleted != null) 'is_deleted': isDeleted,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -5016,11 +6186,15 @@ class CountersCompanion extends UpdateCompanion<Counter> {
   CountersCompanion copyWith({
     Value<String>? name,
     Value<int>? value,
+    Value<String>? updatedAt,
+    Value<bool>? isDeleted,
     Value<int>? rowid,
   }) {
     return CountersCompanion(
       name: name ?? this.name,
       value: value ?? this.value,
+      updatedAt: updatedAt ?? this.updatedAt,
+      isDeleted: isDeleted ?? this.isDeleted,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -5034,6 +6208,12 @@ class CountersCompanion extends UpdateCompanion<Counter> {
     if (value.present) {
       map['value'] = Variable<int>(value.value);
     }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<String>(updatedAt.value);
+    }
+    if (isDeleted.present) {
+      map['is_deleted'] = Variable<bool>(isDeleted.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -5045,6 +6225,8 @@ class CountersCompanion extends UpdateCompanion<Counter> {
     return (StringBuffer('CountersCompanion(')
           ..write('name: $name, ')
           ..write('value: $value, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('isDeleted: $isDeleted, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -5971,6 +7153,33 @@ class $ShopSettingsTableTable extends ShopSettingsTable
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<String> updatedAt = GeneratedColumn<String>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _isDeletedMeta = const VerificationMeta(
+    'isDeleted',
+  );
+  @override
+  late final GeneratedColumn<bool> isDeleted = GeneratedColumn<bool>(
+    'is_deleted',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("is_deleted" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -5980,6 +7189,8 @@ class $ShopSettingsTableTable extends ShopSettingsTable
     address,
     services,
     upiId,
+    updatedAt,
+    isDeleted,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -6045,6 +7256,18 @@ class $ShopSettingsTableTable extends ShopSettingsTable
         upiId.isAcceptableOrUnknown(data['upi_id']!, _upiIdMeta),
       );
     }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    }
+    if (data.containsKey('is_deleted')) {
+      context.handle(
+        _isDeletedMeta,
+        isDeleted.isAcceptableOrUnknown(data['is_deleted']!, _isDeletedMeta),
+      );
+    }
     return context;
   }
 
@@ -6082,6 +7305,14 @@ class $ShopSettingsTableTable extends ShopSettingsTable
         DriftSqlType.string,
         data['${effectivePrefix}upi_id'],
       ),
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}updated_at'],
+      )!,
+      isDeleted: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}is_deleted'],
+      )!,
     );
   }
 
@@ -6099,6 +7330,8 @@ class ShopSettingsRow extends DataClass implements Insertable<ShopSettingsRow> {
   final String address;
   final String services;
   final String? upiId;
+  final String updatedAt;
+  final bool isDeleted;
   const ShopSettingsRow({
     required this.id,
     required this.businessName,
@@ -6107,6 +7340,8 @@ class ShopSettingsRow extends DataClass implements Insertable<ShopSettingsRow> {
     required this.address,
     required this.services,
     this.upiId,
+    required this.updatedAt,
+    required this.isDeleted,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -6122,6 +7357,8 @@ class ShopSettingsRow extends DataClass implements Insertable<ShopSettingsRow> {
     if (!nullToAbsent || upiId != null) {
       map['upi_id'] = Variable<String>(upiId);
     }
+    map['updated_at'] = Variable<String>(updatedAt);
+    map['is_deleted'] = Variable<bool>(isDeleted);
     return map;
   }
 
@@ -6138,6 +7375,8 @@ class ShopSettingsRow extends DataClass implements Insertable<ShopSettingsRow> {
       upiId: upiId == null && nullToAbsent
           ? const Value.absent()
           : Value(upiId),
+      updatedAt: Value(updatedAt),
+      isDeleted: Value(isDeleted),
     );
   }
 
@@ -6154,6 +7393,8 @@ class ShopSettingsRow extends DataClass implements Insertable<ShopSettingsRow> {
       address: serializer.fromJson<String>(json['address']),
       services: serializer.fromJson<String>(json['services']),
       upiId: serializer.fromJson<String?>(json['upiId']),
+      updatedAt: serializer.fromJson<String>(json['updatedAt']),
+      isDeleted: serializer.fromJson<bool>(json['isDeleted']),
     );
   }
   @override
@@ -6167,6 +7408,8 @@ class ShopSettingsRow extends DataClass implements Insertable<ShopSettingsRow> {
       'address': serializer.toJson<String>(address),
       'services': serializer.toJson<String>(services),
       'upiId': serializer.toJson<String?>(upiId),
+      'updatedAt': serializer.toJson<String>(updatedAt),
+      'isDeleted': serializer.toJson<bool>(isDeleted),
     };
   }
 
@@ -6178,6 +7421,8 @@ class ShopSettingsRow extends DataClass implements Insertable<ShopSettingsRow> {
     String? address,
     String? services,
     Value<String?> upiId = const Value.absent(),
+    String? updatedAt,
+    bool? isDeleted,
   }) => ShopSettingsRow(
     id: id ?? this.id,
     businessName: businessName ?? this.businessName,
@@ -6186,6 +7431,8 @@ class ShopSettingsRow extends DataClass implements Insertable<ShopSettingsRow> {
     address: address ?? this.address,
     services: services ?? this.services,
     upiId: upiId.present ? upiId.value : this.upiId,
+    updatedAt: updatedAt ?? this.updatedAt,
+    isDeleted: isDeleted ?? this.isDeleted,
   );
   ShopSettingsRow copyWithCompanion(ShopSettingsTableCompanion data) {
     return ShopSettingsRow(
@@ -6198,6 +7445,8 @@ class ShopSettingsRow extends DataClass implements Insertable<ShopSettingsRow> {
       address: data.address.present ? data.address.value : this.address,
       services: data.services.present ? data.services.value : this.services,
       upiId: data.upiId.present ? data.upiId.value : this.upiId,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+      isDeleted: data.isDeleted.present ? data.isDeleted.value : this.isDeleted,
     );
   }
 
@@ -6210,14 +7459,25 @@ class ShopSettingsRow extends DataClass implements Insertable<ShopSettingsRow> {
           ..write('phone: $phone, ')
           ..write('address: $address, ')
           ..write('services: $services, ')
-          ..write('upiId: $upiId')
+          ..write('upiId: $upiId, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('isDeleted: $isDeleted')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode =>
-      Object.hash(id, businessName, ownerName, phone, address, services, upiId);
+  int get hashCode => Object.hash(
+    id,
+    businessName,
+    ownerName,
+    phone,
+    address,
+    services,
+    upiId,
+    updatedAt,
+    isDeleted,
+  );
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -6228,7 +7488,9 @@ class ShopSettingsRow extends DataClass implements Insertable<ShopSettingsRow> {
           other.phone == this.phone &&
           other.address == this.address &&
           other.services == this.services &&
-          other.upiId == this.upiId);
+          other.upiId == this.upiId &&
+          other.updatedAt == this.updatedAt &&
+          other.isDeleted == this.isDeleted);
 }
 
 class ShopSettingsTableCompanion extends UpdateCompanion<ShopSettingsRow> {
@@ -6239,6 +7501,8 @@ class ShopSettingsTableCompanion extends UpdateCompanion<ShopSettingsRow> {
   final Value<String> address;
   final Value<String> services;
   final Value<String?> upiId;
+  final Value<String> updatedAt;
+  final Value<bool> isDeleted;
   final Value<int> rowid;
   const ShopSettingsTableCompanion({
     this.id = const Value.absent(),
@@ -6248,6 +7512,8 @@ class ShopSettingsTableCompanion extends UpdateCompanion<ShopSettingsRow> {
     this.address = const Value.absent(),
     this.services = const Value.absent(),
     this.upiId = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.isDeleted = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   ShopSettingsTableCompanion.insert({
@@ -6258,6 +7524,8 @@ class ShopSettingsTableCompanion extends UpdateCompanion<ShopSettingsRow> {
     required String address,
     required String services,
     this.upiId = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.isDeleted = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        businessName = Value(businessName),
@@ -6272,6 +7540,8 @@ class ShopSettingsTableCompanion extends UpdateCompanion<ShopSettingsRow> {
     Expression<String>? address,
     Expression<String>? services,
     Expression<String>? upiId,
+    Expression<String>? updatedAt,
+    Expression<bool>? isDeleted,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -6282,6 +7552,8 @@ class ShopSettingsTableCompanion extends UpdateCompanion<ShopSettingsRow> {
       if (address != null) 'address': address,
       if (services != null) 'services': services,
       if (upiId != null) 'upi_id': upiId,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (isDeleted != null) 'is_deleted': isDeleted,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -6294,6 +7566,8 @@ class ShopSettingsTableCompanion extends UpdateCompanion<ShopSettingsRow> {
     Value<String>? address,
     Value<String>? services,
     Value<String?>? upiId,
+    Value<String>? updatedAt,
+    Value<bool>? isDeleted,
     Value<int>? rowid,
   }) {
     return ShopSettingsTableCompanion(
@@ -6304,6 +7578,8 @@ class ShopSettingsTableCompanion extends UpdateCompanion<ShopSettingsRow> {
       address: address ?? this.address,
       services: services ?? this.services,
       upiId: upiId ?? this.upiId,
+      updatedAt: updatedAt ?? this.updatedAt,
+      isDeleted: isDeleted ?? this.isDeleted,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -6332,6 +7608,12 @@ class ShopSettingsTableCompanion extends UpdateCompanion<ShopSettingsRow> {
     if (upiId.present) {
       map['upi_id'] = Variable<String>(upiId.value);
     }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<String>(updatedAt.value);
+    }
+    if (isDeleted.present) {
+      map['is_deleted'] = Variable<bool>(isDeleted.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -6348,6 +7630,736 @@ class ShopSettingsTableCompanion extends UpdateCompanion<ShopSettingsRow> {
           ..write('address: $address, ')
           ..write('services: $services, ')
           ..write('upiId: $upiId, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('isDeleted: $isDeleted, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $SyncOutboxTable extends SyncOutbox
+    with TableInfo<$SyncOutboxTable, SyncOutboxRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $SyncOutboxTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _entityTypeMeta = const VerificationMeta(
+    'entityType',
+  );
+  @override
+  late final GeneratedColumn<String> entityType = GeneratedColumn<String>(
+    'entity_type',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _entityIdMeta = const VerificationMeta(
+    'entityId',
+  );
+  @override
+  late final GeneratedColumn<String> entityId = GeneratedColumn<String>(
+    'entity_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _operationMeta = const VerificationMeta(
+    'operation',
+  );
+  @override
+  late final GeneratedColumn<String> operation = GeneratedColumn<String>(
+    'operation',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _payloadJsonMeta = const VerificationMeta(
+    'payloadJson',
+  );
+  @override
+  late final GeneratedColumn<String> payloadJson = GeneratedColumn<String>(
+    'payload_json',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<String> createdAt = GeneratedColumn<String>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _retryCountMeta = const VerificationMeta(
+    'retryCount',
+  );
+  @override
+  late final GeneratedColumn<int> retryCount = GeneratedColumn<int>(
+    'retry_count',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _lastErrorMeta = const VerificationMeta(
+    'lastError',
+  );
+  @override
+  late final GeneratedColumn<String> lastError = GeneratedColumn<String>(
+    'last_error',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    entityType,
+    entityId,
+    operation,
+    payloadJson,
+    createdAt,
+    retryCount,
+    lastError,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'sync_outbox';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<SyncOutboxRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('entity_type')) {
+      context.handle(
+        _entityTypeMeta,
+        entityType.isAcceptableOrUnknown(data['entity_type']!, _entityTypeMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_entityTypeMeta);
+    }
+    if (data.containsKey('entity_id')) {
+      context.handle(
+        _entityIdMeta,
+        entityId.isAcceptableOrUnknown(data['entity_id']!, _entityIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_entityIdMeta);
+    }
+    if (data.containsKey('operation')) {
+      context.handle(
+        _operationMeta,
+        operation.isAcceptableOrUnknown(data['operation']!, _operationMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_operationMeta);
+    }
+    if (data.containsKey('payload_json')) {
+      context.handle(
+        _payloadJsonMeta,
+        payloadJson.isAcceptableOrUnknown(
+          data['payload_json']!,
+          _payloadJsonMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_payloadJsonMeta);
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_createdAtMeta);
+    }
+    if (data.containsKey('retry_count')) {
+      context.handle(
+        _retryCountMeta,
+        retryCount.isAcceptableOrUnknown(data['retry_count']!, _retryCountMeta),
+      );
+    }
+    if (data.containsKey('last_error')) {
+      context.handle(
+        _lastErrorMeta,
+        lastError.isAcceptableOrUnknown(data['last_error']!, _lastErrorMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  SyncOutboxRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return SyncOutboxRow(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      entityType: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}entity_type'],
+      )!,
+      entityId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}entity_id'],
+      )!,
+      operation: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}operation'],
+      )!,
+      payloadJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}payload_json'],
+      )!,
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}created_at'],
+      )!,
+      retryCount: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}retry_count'],
+      )!,
+      lastError: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}last_error'],
+      ),
+    );
+  }
+
+  @override
+  $SyncOutboxTable createAlias(String alias) {
+    return $SyncOutboxTable(attachedDatabase, alias);
+  }
+}
+
+class SyncOutboxRow extends DataClass implements Insertable<SyncOutboxRow> {
+  final String id;
+  final String entityType;
+  final String entityId;
+  final String operation;
+  final String payloadJson;
+  final String createdAt;
+  final int retryCount;
+  final String? lastError;
+  const SyncOutboxRow({
+    required this.id,
+    required this.entityType,
+    required this.entityId,
+    required this.operation,
+    required this.payloadJson,
+    required this.createdAt,
+    required this.retryCount,
+    this.lastError,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['entity_type'] = Variable<String>(entityType);
+    map['entity_id'] = Variable<String>(entityId);
+    map['operation'] = Variable<String>(operation);
+    map['payload_json'] = Variable<String>(payloadJson);
+    map['created_at'] = Variable<String>(createdAt);
+    map['retry_count'] = Variable<int>(retryCount);
+    if (!nullToAbsent || lastError != null) {
+      map['last_error'] = Variable<String>(lastError);
+    }
+    return map;
+  }
+
+  SyncOutboxCompanion toCompanion(bool nullToAbsent) {
+    return SyncOutboxCompanion(
+      id: Value(id),
+      entityType: Value(entityType),
+      entityId: Value(entityId),
+      operation: Value(operation),
+      payloadJson: Value(payloadJson),
+      createdAt: Value(createdAt),
+      retryCount: Value(retryCount),
+      lastError: lastError == null && nullToAbsent
+          ? const Value.absent()
+          : Value(lastError),
+    );
+  }
+
+  factory SyncOutboxRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return SyncOutboxRow(
+      id: serializer.fromJson<String>(json['id']),
+      entityType: serializer.fromJson<String>(json['entityType']),
+      entityId: serializer.fromJson<String>(json['entityId']),
+      operation: serializer.fromJson<String>(json['operation']),
+      payloadJson: serializer.fromJson<String>(json['payloadJson']),
+      createdAt: serializer.fromJson<String>(json['createdAt']),
+      retryCount: serializer.fromJson<int>(json['retryCount']),
+      lastError: serializer.fromJson<String?>(json['lastError']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'entityType': serializer.toJson<String>(entityType),
+      'entityId': serializer.toJson<String>(entityId),
+      'operation': serializer.toJson<String>(operation),
+      'payloadJson': serializer.toJson<String>(payloadJson),
+      'createdAt': serializer.toJson<String>(createdAt),
+      'retryCount': serializer.toJson<int>(retryCount),
+      'lastError': serializer.toJson<String?>(lastError),
+    };
+  }
+
+  SyncOutboxRow copyWith({
+    String? id,
+    String? entityType,
+    String? entityId,
+    String? operation,
+    String? payloadJson,
+    String? createdAt,
+    int? retryCount,
+    Value<String?> lastError = const Value.absent(),
+  }) => SyncOutboxRow(
+    id: id ?? this.id,
+    entityType: entityType ?? this.entityType,
+    entityId: entityId ?? this.entityId,
+    operation: operation ?? this.operation,
+    payloadJson: payloadJson ?? this.payloadJson,
+    createdAt: createdAt ?? this.createdAt,
+    retryCount: retryCount ?? this.retryCount,
+    lastError: lastError.present ? lastError.value : this.lastError,
+  );
+  SyncOutboxRow copyWithCompanion(SyncOutboxCompanion data) {
+    return SyncOutboxRow(
+      id: data.id.present ? data.id.value : this.id,
+      entityType: data.entityType.present
+          ? data.entityType.value
+          : this.entityType,
+      entityId: data.entityId.present ? data.entityId.value : this.entityId,
+      operation: data.operation.present ? data.operation.value : this.operation,
+      payloadJson: data.payloadJson.present
+          ? data.payloadJson.value
+          : this.payloadJson,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      retryCount: data.retryCount.present
+          ? data.retryCount.value
+          : this.retryCount,
+      lastError: data.lastError.present ? data.lastError.value : this.lastError,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SyncOutboxRow(')
+          ..write('id: $id, ')
+          ..write('entityType: $entityType, ')
+          ..write('entityId: $entityId, ')
+          ..write('operation: $operation, ')
+          ..write('payloadJson: $payloadJson, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('retryCount: $retryCount, ')
+          ..write('lastError: $lastError')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    entityType,
+    entityId,
+    operation,
+    payloadJson,
+    createdAt,
+    retryCount,
+    lastError,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is SyncOutboxRow &&
+          other.id == this.id &&
+          other.entityType == this.entityType &&
+          other.entityId == this.entityId &&
+          other.operation == this.operation &&
+          other.payloadJson == this.payloadJson &&
+          other.createdAt == this.createdAt &&
+          other.retryCount == this.retryCount &&
+          other.lastError == this.lastError);
+}
+
+class SyncOutboxCompanion extends UpdateCompanion<SyncOutboxRow> {
+  final Value<String> id;
+  final Value<String> entityType;
+  final Value<String> entityId;
+  final Value<String> operation;
+  final Value<String> payloadJson;
+  final Value<String> createdAt;
+  final Value<int> retryCount;
+  final Value<String?> lastError;
+  final Value<int> rowid;
+  const SyncOutboxCompanion({
+    this.id = const Value.absent(),
+    this.entityType = const Value.absent(),
+    this.entityId = const Value.absent(),
+    this.operation = const Value.absent(),
+    this.payloadJson = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.retryCount = const Value.absent(),
+    this.lastError = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  SyncOutboxCompanion.insert({
+    required String id,
+    required String entityType,
+    required String entityId,
+    required String operation,
+    required String payloadJson,
+    required String createdAt,
+    this.retryCount = const Value.absent(),
+    this.lastError = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       entityType = Value(entityType),
+       entityId = Value(entityId),
+       operation = Value(operation),
+       payloadJson = Value(payloadJson),
+       createdAt = Value(createdAt);
+  static Insertable<SyncOutboxRow> custom({
+    Expression<String>? id,
+    Expression<String>? entityType,
+    Expression<String>? entityId,
+    Expression<String>? operation,
+    Expression<String>? payloadJson,
+    Expression<String>? createdAt,
+    Expression<int>? retryCount,
+    Expression<String>? lastError,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (entityType != null) 'entity_type': entityType,
+      if (entityId != null) 'entity_id': entityId,
+      if (operation != null) 'operation': operation,
+      if (payloadJson != null) 'payload_json': payloadJson,
+      if (createdAt != null) 'created_at': createdAt,
+      if (retryCount != null) 'retry_count': retryCount,
+      if (lastError != null) 'last_error': lastError,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  SyncOutboxCompanion copyWith({
+    Value<String>? id,
+    Value<String>? entityType,
+    Value<String>? entityId,
+    Value<String>? operation,
+    Value<String>? payloadJson,
+    Value<String>? createdAt,
+    Value<int>? retryCount,
+    Value<String?>? lastError,
+    Value<int>? rowid,
+  }) {
+    return SyncOutboxCompanion(
+      id: id ?? this.id,
+      entityType: entityType ?? this.entityType,
+      entityId: entityId ?? this.entityId,
+      operation: operation ?? this.operation,
+      payloadJson: payloadJson ?? this.payloadJson,
+      createdAt: createdAt ?? this.createdAt,
+      retryCount: retryCount ?? this.retryCount,
+      lastError: lastError ?? this.lastError,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (entityType.present) {
+      map['entity_type'] = Variable<String>(entityType.value);
+    }
+    if (entityId.present) {
+      map['entity_id'] = Variable<String>(entityId.value);
+    }
+    if (operation.present) {
+      map['operation'] = Variable<String>(operation.value);
+    }
+    if (payloadJson.present) {
+      map['payload_json'] = Variable<String>(payloadJson.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<String>(createdAt.value);
+    }
+    if (retryCount.present) {
+      map['retry_count'] = Variable<int>(retryCount.value);
+    }
+    if (lastError.present) {
+      map['last_error'] = Variable<String>(lastError.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SyncOutboxCompanion(')
+          ..write('id: $id, ')
+          ..write('entityType: $entityType, ')
+          ..write('entityId: $entityId, ')
+          ..write('operation: $operation, ')
+          ..write('payloadJson: $payloadJson, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('retryCount: $retryCount, ')
+          ..write('lastError: $lastError, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $SyncStateTable extends SyncState
+    with TableInfo<$SyncStateTable, SyncStateRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $SyncStateTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _keyMeta = const VerificationMeta('key');
+  @override
+  late final GeneratedColumn<String> key = GeneratedColumn<String>(
+    'key',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _valueMeta = const VerificationMeta('value');
+  @override
+  late final GeneratedColumn<String> value = GeneratedColumn<String>(
+    'value',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [key, value];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'sync_state';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<SyncStateRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('key')) {
+      context.handle(
+        _keyMeta,
+        key.isAcceptableOrUnknown(data['key']!, _keyMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_keyMeta);
+    }
+    if (data.containsKey('value')) {
+      context.handle(
+        _valueMeta,
+        value.isAcceptableOrUnknown(data['value']!, _valueMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_valueMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {key};
+  @override
+  SyncStateRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return SyncStateRow(
+      key: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}key'],
+      )!,
+      value: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}value'],
+      )!,
+    );
+  }
+
+  @override
+  $SyncStateTable createAlias(String alias) {
+    return $SyncStateTable(attachedDatabase, alias);
+  }
+}
+
+class SyncStateRow extends DataClass implements Insertable<SyncStateRow> {
+  final String key;
+  final String value;
+  const SyncStateRow({required this.key, required this.value});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['key'] = Variable<String>(key);
+    map['value'] = Variable<String>(value);
+    return map;
+  }
+
+  SyncStateCompanion toCompanion(bool nullToAbsent) {
+    return SyncStateCompanion(key: Value(key), value: Value(value));
+  }
+
+  factory SyncStateRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return SyncStateRow(
+      key: serializer.fromJson<String>(json['key']),
+      value: serializer.fromJson<String>(json['value']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'key': serializer.toJson<String>(key),
+      'value': serializer.toJson<String>(value),
+    };
+  }
+
+  SyncStateRow copyWith({String? key, String? value}) =>
+      SyncStateRow(key: key ?? this.key, value: value ?? this.value);
+  SyncStateRow copyWithCompanion(SyncStateCompanion data) {
+    return SyncStateRow(
+      key: data.key.present ? data.key.value : this.key,
+      value: data.value.present ? data.value.value : this.value,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SyncStateRow(')
+          ..write('key: $key, ')
+          ..write('value: $value')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(key, value);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is SyncStateRow &&
+          other.key == this.key &&
+          other.value == this.value);
+}
+
+class SyncStateCompanion extends UpdateCompanion<SyncStateRow> {
+  final Value<String> key;
+  final Value<String> value;
+  final Value<int> rowid;
+  const SyncStateCompanion({
+    this.key = const Value.absent(),
+    this.value = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  SyncStateCompanion.insert({
+    required String key,
+    required String value,
+    this.rowid = const Value.absent(),
+  }) : key = Value(key),
+       value = Value(value);
+  static Insertable<SyncStateRow> custom({
+    Expression<String>? key,
+    Expression<String>? value,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (key != null) 'key': key,
+      if (value != null) 'value': value,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  SyncStateCompanion copyWith({
+    Value<String>? key,
+    Value<String>? value,
+    Value<int>? rowid,
+  }) {
+    return SyncStateCompanion(
+      key: key ?? this.key,
+      value: value ?? this.value,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (key.present) {
+      map['key'] = Variable<String>(key.value);
+    }
+    if (value.present) {
+      map['value'] = Variable<String>(value.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SyncStateCompanion(')
+          ..write('key: $key, ')
+          ..write('value: $value, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -6375,6 +8387,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
       $PersonalFinanceTransactionsTable(this);
   late final $ShopSettingsTableTable shopSettingsTable =
       $ShopSettingsTableTable(this);
+  late final $SyncOutboxTable syncOutbox = $SyncOutboxTable(this);
+  late final $SyncStateTable syncState = $SyncStateTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -6395,6 +8409,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     personalFinanceAccounts,
     personalFinanceTransactions,
     shopSettingsTable,
+    syncOutbox,
+    syncState,
   ];
 }
 
@@ -6405,6 +8421,8 @@ typedef $$CustomersTableCreateCompanionBuilder =
       required String mobile,
       Value<String?> vehicleName,
       required String createdDate,
+      Value<String> updatedAt,
+      Value<bool> isDeleted,
       Value<int> rowid,
     });
 typedef $$CustomersTableUpdateCompanionBuilder =
@@ -6414,6 +8432,8 @@ typedef $$CustomersTableUpdateCompanionBuilder =
       Value<String> mobile,
       Value<String?> vehicleName,
       Value<String> createdDate,
+      Value<String> updatedAt,
+      Value<bool> isDeleted,
       Value<int> rowid,
     });
 
@@ -6471,6 +8491,16 @@ class $$CustomersTableFilterComposer
 
   ColumnFilters<String> get createdDate => $composableBuilder(
     column: $table.createdDate,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get isDeleted => $composableBuilder(
+    column: $table.isDeleted,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -6533,6 +8563,16 @@ class $$CustomersTableOrderingComposer
     column: $table.createdDate,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<String> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get isDeleted => $composableBuilder(
+    column: $table.isDeleted,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$CustomersTableAnnotationComposer
@@ -6562,6 +8602,12 @@ class $$CustomersTableAnnotationComposer
     column: $table.createdDate,
     builder: (column) => column,
   );
+
+  GeneratedColumn<String> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+
+  GeneratedColumn<bool> get isDeleted =>
+      $composableBuilder(column: $table.isDeleted, builder: (column) => column);
 
   Expression<T> serviceJobsRefs<T extends Object>(
     Expression<T> Function($$ServiceJobsTableAnnotationComposer a) f,
@@ -6622,6 +8668,8 @@ class $$CustomersTableTableManager
                 Value<String> mobile = const Value.absent(),
                 Value<String?> vehicleName = const Value.absent(),
                 Value<String> createdDate = const Value.absent(),
+                Value<String> updatedAt = const Value.absent(),
+                Value<bool> isDeleted = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => CustomersCompanion(
                 id: id,
@@ -6629,6 +8677,8 @@ class $$CustomersTableTableManager
                 mobile: mobile,
                 vehicleName: vehicleName,
                 createdDate: createdDate,
+                updatedAt: updatedAt,
+                isDeleted: isDeleted,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -6638,6 +8688,8 @@ class $$CustomersTableTableManager
                 required String mobile,
                 Value<String?> vehicleName = const Value.absent(),
                 required String createdDate,
+                Value<String> updatedAt = const Value.absent(),
+                Value<bool> isDeleted = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => CustomersCompanion.insert(
                 id: id,
@@ -6645,6 +8697,8 @@ class $$CustomersTableTableManager
                 mobile: mobile,
                 vehicleName: vehicleName,
                 createdDate: createdDate,
+                updatedAt: updatedAt,
+                isDeleted: isDeleted,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -6713,6 +8767,8 @@ typedef $$PartsTableCreateCompanionBuilder =
       required double sellingPrice,
       Value<int> currentStock,
       Value<int> lowStockThreshold,
+      Value<String> updatedAt,
+      Value<bool> isDeleted,
       Value<int> rowid,
     });
 typedef $$PartsTableUpdateCompanionBuilder =
@@ -6725,6 +8781,8 @@ typedef $$PartsTableUpdateCompanionBuilder =
       Value<double> sellingPrice,
       Value<int> currentStock,
       Value<int> lowStockThreshold,
+      Value<String> updatedAt,
+      Value<bool> isDeleted,
       Value<int> rowid,
     });
 
@@ -6832,6 +8890,16 @@ class $$PartsTableFilterComposer extends Composer<_$AppDatabase, $PartsTable> {
 
   ColumnFilters<int> get lowStockThreshold => $composableBuilder(
     column: $table.lowStockThreshold,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get isDeleted => $composableBuilder(
+    column: $table.isDeleted,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -6959,6 +9027,16 @@ class $$PartsTableOrderingComposer
     column: $table.lowStockThreshold,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<String> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get isDeleted => $composableBuilder(
+    column: $table.isDeleted,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$PartsTableAnnotationComposer
@@ -7003,6 +9081,12 @@ class $$PartsTableAnnotationComposer
     column: $table.lowStockThreshold,
     builder: (column) => column,
   );
+
+  GeneratedColumn<String> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+
+  GeneratedColumn<bool> get isDeleted =>
+      $composableBuilder(column: $table.isDeleted, builder: (column) => column);
 
   Expression<T> purchasesRefs<T extends Object>(
     Expression<T> Function($$PurchasesTableAnnotationComposer a) f,
@@ -7120,6 +9204,8 @@ class $$PartsTableTableManager
                 Value<double> sellingPrice = const Value.absent(),
                 Value<int> currentStock = const Value.absent(),
                 Value<int> lowStockThreshold = const Value.absent(),
+                Value<String> updatedAt = const Value.absent(),
+                Value<bool> isDeleted = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => PartsCompanion(
                 id: id,
@@ -7130,6 +9216,8 @@ class $$PartsTableTableManager
                 sellingPrice: sellingPrice,
                 currentStock: currentStock,
                 lowStockThreshold: lowStockThreshold,
+                updatedAt: updatedAt,
+                isDeleted: isDeleted,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -7142,6 +9230,8 @@ class $$PartsTableTableManager
                 required double sellingPrice,
                 Value<int> currentStock = const Value.absent(),
                 Value<int> lowStockThreshold = const Value.absent(),
+                Value<String> updatedAt = const Value.absent(),
+                Value<bool> isDeleted = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => PartsCompanion.insert(
                 id: id,
@@ -7152,6 +9242,8 @@ class $$PartsTableTableManager
                 sellingPrice: sellingPrice,
                 currentStock: currentStock,
                 lowStockThreshold: lowStockThreshold,
+                updatedAt: updatedAt,
+                isDeleted: isDeleted,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -7268,6 +9360,8 @@ typedef $$PurchasesTableCreateCompanionBuilder =
       required int quantity,
       required double purchasePrice,
       required String purchaseDate,
+      Value<String> updatedAt,
+      Value<bool> isDeleted,
       Value<int> rowid,
     });
 typedef $$PurchasesTableUpdateCompanionBuilder =
@@ -7277,6 +9371,8 @@ typedef $$PurchasesTableUpdateCompanionBuilder =
       Value<int> quantity,
       Value<double> purchasePrice,
       Value<String> purchaseDate,
+      Value<String> updatedAt,
+      Value<bool> isDeleted,
       Value<int> rowid,
     });
 
@@ -7328,6 +9424,16 @@ class $$PurchasesTableFilterComposer
 
   ColumnFilters<String> get purchaseDate => $composableBuilder(
     column: $table.purchaseDate,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get isDeleted => $composableBuilder(
+    column: $table.isDeleted,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -7384,6 +9490,16 @@ class $$PurchasesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get isDeleted => $composableBuilder(
+    column: $table.isDeleted,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$PartsTableOrderingComposer get partId {
     final $$PartsTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -7432,6 +9548,12 @@ class $$PurchasesTableAnnotationComposer
     column: $table.purchaseDate,
     builder: (column) => column,
   );
+
+  GeneratedColumn<String> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+
+  GeneratedColumn<bool> get isDeleted =>
+      $composableBuilder(column: $table.isDeleted, builder: (column) => column);
 
   $$PartsTableAnnotationComposer get partId {
     final $$PartsTableAnnotationComposer composer = $composerBuilder(
@@ -7490,6 +9612,8 @@ class $$PurchasesTableTableManager
                 Value<int> quantity = const Value.absent(),
                 Value<double> purchasePrice = const Value.absent(),
                 Value<String> purchaseDate = const Value.absent(),
+                Value<String> updatedAt = const Value.absent(),
+                Value<bool> isDeleted = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => PurchasesCompanion(
                 id: id,
@@ -7497,6 +9621,8 @@ class $$PurchasesTableTableManager
                 quantity: quantity,
                 purchasePrice: purchasePrice,
                 purchaseDate: purchaseDate,
+                updatedAt: updatedAt,
+                isDeleted: isDeleted,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -7506,6 +9632,8 @@ class $$PurchasesTableTableManager
                 required int quantity,
                 required double purchasePrice,
                 required String purchaseDate,
+                Value<String> updatedAt = const Value.absent(),
+                Value<bool> isDeleted = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => PurchasesCompanion.insert(
                 id: id,
@@ -7513,6 +9641,8 @@ class $$PurchasesTableTableManager
                 quantity: quantity,
                 purchasePrice: purchasePrice,
                 purchaseDate: purchaseDate,
+                updatedAt: updatedAt,
+                isDeleted: isDeleted,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -7596,6 +9726,8 @@ typedef $$ServiceJobsTableCreateCompanionBuilder =
       Value<double> advanceAmount,
       Value<String?> advancePaymentMode,
       Value<String?> advanceNotes,
+      Value<String> updatedAt,
+      Value<bool> isDeleted,
       Value<int> rowid,
     });
 typedef $$ServiceJobsTableUpdateCompanionBuilder =
@@ -7612,6 +9744,8 @@ typedef $$ServiceJobsTableUpdateCompanionBuilder =
       Value<double> advanceAmount,
       Value<String?> advancePaymentMode,
       Value<String?> advanceNotes,
+      Value<String> updatedAt,
+      Value<bool> isDeleted,
       Value<int> rowid,
     });
 
@@ -7735,6 +9869,16 @@ class $$ServiceJobsTableFilterComposer
 
   ColumnFilters<String> get advanceNotes => $composableBuilder(
     column: $table.advanceNotes,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get isDeleted => $composableBuilder(
+    column: $table.isDeleted,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -7876,6 +10020,16 @@ class $$ServiceJobsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get isDeleted => $composableBuilder(
+    column: $table.isDeleted,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$CustomersTableOrderingComposer get customerId {
     final $$CustomersTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -7957,6 +10111,12 @@ class $$ServiceJobsTableAnnotationComposer
     column: $table.advanceNotes,
     builder: (column) => column,
   );
+
+  GeneratedColumn<String> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+
+  GeneratedColumn<bool> get isDeleted =>
+      $composableBuilder(column: $table.isDeleted, builder: (column) => column);
 
   $$CustomersTableAnnotationComposer get customerId {
     final $$CustomersTableAnnotationComposer composer = $composerBuilder(
@@ -8076,6 +10236,8 @@ class $$ServiceJobsTableTableManager
                 Value<double> advanceAmount = const Value.absent(),
                 Value<String?> advancePaymentMode = const Value.absent(),
                 Value<String?> advanceNotes = const Value.absent(),
+                Value<String> updatedAt = const Value.absent(),
+                Value<bool> isDeleted = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => ServiceJobsCompanion(
                 id: id,
@@ -8090,6 +10252,8 @@ class $$ServiceJobsTableTableManager
                 advanceAmount: advanceAmount,
                 advancePaymentMode: advancePaymentMode,
                 advanceNotes: advanceNotes,
+                updatedAt: updatedAt,
+                isDeleted: isDeleted,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -8106,6 +10270,8 @@ class $$ServiceJobsTableTableManager
                 Value<double> advanceAmount = const Value.absent(),
                 Value<String?> advancePaymentMode = const Value.absent(),
                 Value<String?> advanceNotes = const Value.absent(),
+                Value<String> updatedAt = const Value.absent(),
+                Value<bool> isDeleted = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => ServiceJobsCompanion.insert(
                 id: id,
@@ -8120,6 +10286,8 @@ class $$ServiceJobsTableTableManager
                 advanceAmount: advanceAmount,
                 advancePaymentMode: advancePaymentMode,
                 advanceNotes: advanceNotes,
+                updatedAt: updatedAt,
+                isDeleted: isDeleted,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -8254,6 +10422,8 @@ typedef $$ServicePartsTableCreateCompanionBuilder =
       required int quantity,
       required double priceEach,
       Value<double> purchasePriceEach,
+      Value<String> updatedAt,
+      Value<bool> isDeleted,
       Value<int> rowid,
     });
 typedef $$ServicePartsTableUpdateCompanionBuilder =
@@ -8264,6 +10434,8 @@ typedef $$ServicePartsTableUpdateCompanionBuilder =
       Value<int> quantity,
       Value<double> priceEach,
       Value<double> purchasePriceEach,
+      Value<String> updatedAt,
+      Value<bool> isDeleted,
       Value<int> rowid,
     });
 
@@ -8332,6 +10504,16 @@ class $$ServicePartsTableFilterComposer
 
   ColumnFilters<double> get purchasePriceEach => $composableBuilder(
     column: $table.purchasePriceEach,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get isDeleted => $composableBuilder(
+    column: $table.isDeleted,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -8411,6 +10593,16 @@ class $$ServicePartsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get isDeleted => $composableBuilder(
+    column: $table.isDeleted,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$ServiceJobsTableOrderingComposer get serviceId {
     final $$ServiceJobsTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -8480,6 +10672,12 @@ class $$ServicePartsTableAnnotationComposer
     column: $table.purchasePriceEach,
     builder: (column) => column,
   );
+
+  GeneratedColumn<String> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+
+  GeneratedColumn<bool> get isDeleted =>
+      $composableBuilder(column: $table.isDeleted, builder: (column) => column);
 
   $$ServiceJobsTableAnnotationComposer get serviceId {
     final $$ServiceJobsTableAnnotationComposer composer = $composerBuilder(
@@ -8562,6 +10760,8 @@ class $$ServicePartsTableTableManager
                 Value<int> quantity = const Value.absent(),
                 Value<double> priceEach = const Value.absent(),
                 Value<double> purchasePriceEach = const Value.absent(),
+                Value<String> updatedAt = const Value.absent(),
+                Value<bool> isDeleted = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => ServicePartsCompanion(
                 id: id,
@@ -8570,6 +10770,8 @@ class $$ServicePartsTableTableManager
                 quantity: quantity,
                 priceEach: priceEach,
                 purchasePriceEach: purchasePriceEach,
+                updatedAt: updatedAt,
+                isDeleted: isDeleted,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -8580,6 +10782,8 @@ class $$ServicePartsTableTableManager
                 required int quantity,
                 required double priceEach,
                 Value<double> purchasePriceEach = const Value.absent(),
+                Value<String> updatedAt = const Value.absent(),
+                Value<bool> isDeleted = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => ServicePartsCompanion.insert(
                 id: id,
@@ -8588,6 +10792,8 @@ class $$ServicePartsTableTableManager
                 quantity: quantity,
                 priceEach: priceEach,
                 purchasePriceEach: purchasePriceEach,
+                updatedAt: updatedAt,
+                isDeleted: isDeleted,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -8680,6 +10886,8 @@ typedef $$StockMovementsTableCreateCompanionBuilder =
       Value<String?> referenceId,
       Value<String?> notes,
       required String createdDate,
+      Value<String> updatedAt,
+      Value<bool> isDeleted,
       Value<int> rowid,
     });
 typedef $$StockMovementsTableUpdateCompanionBuilder =
@@ -8692,6 +10900,8 @@ typedef $$StockMovementsTableUpdateCompanionBuilder =
       Value<String?> referenceId,
       Value<String?> notes,
       Value<String> createdDate,
+      Value<String> updatedAt,
+      Value<bool> isDeleted,
       Value<int> rowid,
     });
 
@@ -8765,6 +10975,16 @@ class $$StockMovementsTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<String> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get isDeleted => $composableBuilder(
+    column: $table.isDeleted,
+    builder: (column) => ColumnFilters(column),
+  );
+
   $$PartsTableFilterComposer get partId {
     final $$PartsTableFilterComposer composer = $composerBuilder(
       composer: this,
@@ -8833,6 +11053,16 @@ class $$StockMovementsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get isDeleted => $composableBuilder(
+    column: $table.isDeleted,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$PartsTableOrderingComposer get partId {
     final $$PartsTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -8897,6 +11127,12 @@ class $$StockMovementsTableAnnotationComposer
     builder: (column) => column,
   );
 
+  GeneratedColumn<String> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+
+  GeneratedColumn<bool> get isDeleted =>
+      $composableBuilder(column: $table.isDeleted, builder: (column) => column);
+
   $$PartsTableAnnotationComposer get partId {
     final $$PartsTableAnnotationComposer composer = $composerBuilder(
       composer: this,
@@ -8959,6 +11195,8 @@ class $$StockMovementsTableTableManager
                 Value<String?> referenceId = const Value.absent(),
                 Value<String?> notes = const Value.absent(),
                 Value<String> createdDate = const Value.absent(),
+                Value<String> updatedAt = const Value.absent(),
+                Value<bool> isDeleted = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => StockMovementsCompanion(
                 id: id,
@@ -8969,6 +11207,8 @@ class $$StockMovementsTableTableManager
                 referenceId: referenceId,
                 notes: notes,
                 createdDate: createdDate,
+                updatedAt: updatedAt,
+                isDeleted: isDeleted,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -8981,6 +11221,8 @@ class $$StockMovementsTableTableManager
                 Value<String?> referenceId = const Value.absent(),
                 Value<String?> notes = const Value.absent(),
                 required String createdDate,
+                Value<String> updatedAt = const Value.absent(),
+                Value<bool> isDeleted = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => StockMovementsCompanion.insert(
                 id: id,
@@ -8991,6 +11233,8 @@ class $$StockMovementsTableTableManager
                 referenceId: referenceId,
                 notes: notes,
                 createdDate: createdDate,
+                updatedAt: updatedAt,
+                isDeleted: isDeleted,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -9069,6 +11313,8 @@ typedef $$InvoicesTableCreateCompanionBuilder =
       required double totalAmount,
       required String createdDate,
       Value<double> advanceAmount,
+      Value<String> updatedAt,
+      Value<bool> isDeleted,
       Value<int> rowid,
     });
 typedef $$InvoicesTableUpdateCompanionBuilder =
@@ -9079,6 +11325,8 @@ typedef $$InvoicesTableUpdateCompanionBuilder =
       Value<double> totalAmount,
       Value<String> createdDate,
       Value<double> advanceAmount,
+      Value<String> updatedAt,
+      Value<bool> isDeleted,
       Value<int> rowid,
     });
 
@@ -9135,6 +11383,16 @@ class $$InvoicesTableFilterComposer
 
   ColumnFilters<double> get advanceAmount => $composableBuilder(
     column: $table.advanceAmount,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get isDeleted => $composableBuilder(
+    column: $table.isDeleted,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -9196,6 +11454,16 @@ class $$InvoicesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get isDeleted => $composableBuilder(
+    column: $table.isDeleted,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$ServiceJobsTableOrderingComposer get serviceId {
     final $$ServiceJobsTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -9251,6 +11519,12 @@ class $$InvoicesTableAnnotationComposer
     column: $table.advanceAmount,
     builder: (column) => column,
   );
+
+  GeneratedColumn<String> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+
+  GeneratedColumn<bool> get isDeleted =>
+      $composableBuilder(column: $table.isDeleted, builder: (column) => column);
 
   $$ServiceJobsTableAnnotationComposer get serviceId {
     final $$ServiceJobsTableAnnotationComposer composer = $composerBuilder(
@@ -9310,6 +11584,8 @@ class $$InvoicesTableTableManager
                 Value<double> totalAmount = const Value.absent(),
                 Value<String> createdDate = const Value.absent(),
                 Value<double> advanceAmount = const Value.absent(),
+                Value<String> updatedAt = const Value.absent(),
+                Value<bool> isDeleted = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => InvoicesCompanion(
                 id: id,
@@ -9318,6 +11594,8 @@ class $$InvoicesTableTableManager
                 totalAmount: totalAmount,
                 createdDate: createdDate,
                 advanceAmount: advanceAmount,
+                updatedAt: updatedAt,
+                isDeleted: isDeleted,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -9328,6 +11606,8 @@ class $$InvoicesTableTableManager
                 required double totalAmount,
                 required String createdDate,
                 Value<double> advanceAmount = const Value.absent(),
+                Value<String> updatedAt = const Value.absent(),
+                Value<bool> isDeleted = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => InvoicesCompanion.insert(
                 id: id,
@@ -9336,6 +11616,8 @@ class $$InvoicesTableTableManager
                 totalAmount: totalAmount,
                 createdDate: createdDate,
                 advanceAmount: advanceAmount,
+                updatedAt: updatedAt,
+                isDeleted: isDeleted,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -9413,6 +11695,8 @@ typedef $$ExpensesTableCreateCompanionBuilder =
       required double amount,
       Value<String?> note,
       required String entryDate,
+      Value<String> updatedAt,
+      Value<bool> isDeleted,
       Value<int> rowid,
     });
 typedef $$ExpensesTableUpdateCompanionBuilder =
@@ -9423,6 +11707,8 @@ typedef $$ExpensesTableUpdateCompanionBuilder =
       Value<double> amount,
       Value<String?> note,
       Value<String> entryDate,
+      Value<String> updatedAt,
+      Value<bool> isDeleted,
       Value<int> rowid,
     });
 
@@ -9462,6 +11748,16 @@ class $$ExpensesTableFilterComposer
 
   ColumnFilters<String> get entryDate => $composableBuilder(
     column: $table.entryDate,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get isDeleted => $composableBuilder(
+    column: $table.isDeleted,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -9504,6 +11800,16 @@ class $$ExpensesTableOrderingComposer
     column: $table.entryDate,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<String> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get isDeleted => $composableBuilder(
+    column: $table.isDeleted,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$ExpensesTableAnnotationComposer
@@ -9534,6 +11840,12 @@ class $$ExpensesTableAnnotationComposer
 
   GeneratedColumn<String> get entryDate =>
       $composableBuilder(column: $table.entryDate, builder: (column) => column);
+
+  GeneratedColumn<String> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+
+  GeneratedColumn<bool> get isDeleted =>
+      $composableBuilder(column: $table.isDeleted, builder: (column) => column);
 }
 
 class $$ExpensesTableTableManager
@@ -9570,6 +11882,8 @@ class $$ExpensesTableTableManager
                 Value<double> amount = const Value.absent(),
                 Value<String?> note = const Value.absent(),
                 Value<String> entryDate = const Value.absent(),
+                Value<String> updatedAt = const Value.absent(),
+                Value<bool> isDeleted = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => ExpensesCompanion(
                 id: id,
@@ -9578,6 +11892,8 @@ class $$ExpensesTableTableManager
                 amount: amount,
                 note: note,
                 entryDate: entryDate,
+                updatedAt: updatedAt,
+                isDeleted: isDeleted,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -9588,6 +11904,8 @@ class $$ExpensesTableTableManager
                 required double amount,
                 Value<String?> note = const Value.absent(),
                 required String entryDate,
+                Value<String> updatedAt = const Value.absent(),
+                Value<bool> isDeleted = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => ExpensesCompanion.insert(
                 id: id,
@@ -9596,6 +11914,8 @@ class $$ExpensesTableTableManager
                 amount: amount,
                 note: note,
                 entryDate: entryDate,
+                updatedAt: updatedAt,
+                isDeleted: isDeleted,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -9625,6 +11945,8 @@ typedef $$EmployeesTableCreateCompanionBuilder =
       required String id,
       required String name,
       required double monthlySalary,
+      Value<String> updatedAt,
+      Value<bool> isDeleted,
       Value<int> rowid,
     });
 typedef $$EmployeesTableUpdateCompanionBuilder =
@@ -9632,6 +11954,8 @@ typedef $$EmployeesTableUpdateCompanionBuilder =
       Value<String> id,
       Value<String> name,
       Value<double> monthlySalary,
+      Value<String> updatedAt,
+      Value<bool> isDeleted,
       Value<int> rowid,
     });
 
@@ -9697,6 +12021,16 @@ class $$EmployeesTableFilterComposer
 
   ColumnFilters<double> get monthlySalary => $composableBuilder(
     column: $table.monthlySalary,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get isDeleted => $composableBuilder(
+    column: $table.isDeleted,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -9774,6 +12108,16 @@ class $$EmployeesTableOrderingComposer
     column: $table.monthlySalary,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<String> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get isDeleted => $composableBuilder(
+    column: $table.isDeleted,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$EmployeesTableAnnotationComposer
@@ -9795,6 +12139,12 @@ class $$EmployeesTableAnnotationComposer
     column: $table.monthlySalary,
     builder: (column) => column,
   );
+
+  GeneratedColumn<String> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+
+  GeneratedColumn<bool> get isDeleted =>
+      $composableBuilder(column: $table.isDeleted, builder: (column) => column);
 
   Expression<T> salaryPaymentsRefs<T extends Object>(
     Expression<T> Function($$SalaryPaymentsTableAnnotationComposer a) f,
@@ -9881,11 +12231,15 @@ class $$EmployeesTableTableManager
                 Value<String> id = const Value.absent(),
                 Value<String> name = const Value.absent(),
                 Value<double> monthlySalary = const Value.absent(),
+                Value<String> updatedAt = const Value.absent(),
+                Value<bool> isDeleted = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => EmployeesCompanion(
                 id: id,
                 name: name,
                 monthlySalary: monthlySalary,
+                updatedAt: updatedAt,
+                isDeleted: isDeleted,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -9893,11 +12247,15 @@ class $$EmployeesTableTableManager
                 required String id,
                 required String name,
                 required double monthlySalary,
+                Value<String> updatedAt = const Value.absent(),
+                Value<bool> isDeleted = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => EmployeesCompanion.insert(
                 id: id,
                 name: name,
                 monthlySalary: monthlySalary,
+                updatedAt: updatedAt,
+                isDeleted: isDeleted,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -9990,6 +12348,8 @@ typedef $$SalaryPaymentsTableCreateCompanionBuilder =
       required double amount,
       required String paymentDate,
       required String status,
+      Value<String> updatedAt,
+      Value<bool> isDeleted,
       Value<int> rowid,
     });
 typedef $$SalaryPaymentsTableUpdateCompanionBuilder =
@@ -9999,6 +12359,8 @@ typedef $$SalaryPaymentsTableUpdateCompanionBuilder =
       Value<double> amount,
       Value<String> paymentDate,
       Value<String> status,
+      Value<String> updatedAt,
+      Value<bool> isDeleted,
       Value<int> rowid,
     });
 
@@ -10057,6 +12419,16 @@ class $$SalaryPaymentsTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<String> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get isDeleted => $composableBuilder(
+    column: $table.isDeleted,
+    builder: (column) => ColumnFilters(column),
+  );
+
   $$EmployeesTableFilterComposer get employeeId {
     final $$EmployeesTableFilterComposer composer = $composerBuilder(
       composer: this,
@@ -10110,6 +12482,16 @@ class $$SalaryPaymentsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get isDeleted => $composableBuilder(
+    column: $table.isDeleted,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$EmployeesTableOrderingComposer get employeeId {
     final $$EmployeesTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -10156,6 +12538,12 @@ class $$SalaryPaymentsTableAnnotationComposer
 
   GeneratedColumn<String> get status =>
       $composableBuilder(column: $table.status, builder: (column) => column);
+
+  GeneratedColumn<String> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+
+  GeneratedColumn<bool> get isDeleted =>
+      $composableBuilder(column: $table.isDeleted, builder: (column) => column);
 
   $$EmployeesTableAnnotationComposer get employeeId {
     final $$EmployeesTableAnnotationComposer composer = $composerBuilder(
@@ -10216,6 +12604,8 @@ class $$SalaryPaymentsTableTableManager
                 Value<double> amount = const Value.absent(),
                 Value<String> paymentDate = const Value.absent(),
                 Value<String> status = const Value.absent(),
+                Value<String> updatedAt = const Value.absent(),
+                Value<bool> isDeleted = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => SalaryPaymentsCompanion(
                 id: id,
@@ -10223,6 +12613,8 @@ class $$SalaryPaymentsTableTableManager
                 amount: amount,
                 paymentDate: paymentDate,
                 status: status,
+                updatedAt: updatedAt,
+                isDeleted: isDeleted,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -10232,6 +12624,8 @@ class $$SalaryPaymentsTableTableManager
                 required double amount,
                 required String paymentDate,
                 required String status,
+                Value<String> updatedAt = const Value.absent(),
+                Value<bool> isDeleted = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => SalaryPaymentsCompanion.insert(
                 id: id,
@@ -10239,6 +12633,8 @@ class $$SalaryPaymentsTableTableManager
                 amount: amount,
                 paymentDate: paymentDate,
                 status: status,
+                updatedAt: updatedAt,
+                isDeleted: isDeleted,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -10316,6 +12712,8 @@ typedef $$AttendancesTableCreateCompanionBuilder =
       required String date,
       required String status,
       Value<String?> reportingTime,
+      Value<String> updatedAt,
+      Value<bool> isDeleted,
       Value<int> rowid,
     });
 typedef $$AttendancesTableUpdateCompanionBuilder =
@@ -10325,6 +12723,8 @@ typedef $$AttendancesTableUpdateCompanionBuilder =
       Value<String> date,
       Value<String> status,
       Value<String?> reportingTime,
+      Value<String> updatedAt,
+      Value<bool> isDeleted,
       Value<int> rowid,
     });
 
@@ -10376,6 +12776,16 @@ class $$AttendancesTableFilterComposer
 
   ColumnFilters<String> get reportingTime => $composableBuilder(
     column: $table.reportingTime,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get isDeleted => $composableBuilder(
+    column: $table.isDeleted,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -10432,6 +12842,16 @@ class $$AttendancesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get isDeleted => $composableBuilder(
+    column: $table.isDeleted,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$EmployeesTableOrderingComposer get employeeId {
     final $$EmployeesTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -10478,6 +12898,12 @@ class $$AttendancesTableAnnotationComposer
     column: $table.reportingTime,
     builder: (column) => column,
   );
+
+  GeneratedColumn<String> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+
+  GeneratedColumn<bool> get isDeleted =>
+      $composableBuilder(column: $table.isDeleted, builder: (column) => column);
 
   $$EmployeesTableAnnotationComposer get employeeId {
     final $$EmployeesTableAnnotationComposer composer = $composerBuilder(
@@ -10536,6 +12962,8 @@ class $$AttendancesTableTableManager
                 Value<String> date = const Value.absent(),
                 Value<String> status = const Value.absent(),
                 Value<String?> reportingTime = const Value.absent(),
+                Value<String> updatedAt = const Value.absent(),
+                Value<bool> isDeleted = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => AttendancesCompanion(
                 id: id,
@@ -10543,6 +12971,8 @@ class $$AttendancesTableTableManager
                 date: date,
                 status: status,
                 reportingTime: reportingTime,
+                updatedAt: updatedAt,
+                isDeleted: isDeleted,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -10552,6 +12982,8 @@ class $$AttendancesTableTableManager
                 required String date,
                 required String status,
                 Value<String?> reportingTime = const Value.absent(),
+                Value<String> updatedAt = const Value.absent(),
+                Value<bool> isDeleted = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => AttendancesCompanion.insert(
                 id: id,
@@ -10559,6 +12991,8 @@ class $$AttendancesTableTableManager
                 date: date,
                 status: status,
                 reportingTime: reportingTime,
+                updatedAt: updatedAt,
+                isDeleted: isDeleted,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -10632,12 +13066,16 @@ typedef $$CountersTableCreateCompanionBuilder =
     CountersCompanion Function({
       required String name,
       Value<int> value,
+      Value<String> updatedAt,
+      Value<bool> isDeleted,
       Value<int> rowid,
     });
 typedef $$CountersTableUpdateCompanionBuilder =
     CountersCompanion Function({
       Value<String> name,
       Value<int> value,
+      Value<String> updatedAt,
+      Value<bool> isDeleted,
       Value<int> rowid,
     });
 
@@ -10657,6 +13095,16 @@ class $$CountersTableFilterComposer
 
   ColumnFilters<int> get value => $composableBuilder(
     column: $table.value,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get isDeleted => $composableBuilder(
+    column: $table.isDeleted,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -10679,6 +13127,16 @@ class $$CountersTableOrderingComposer
     column: $table.value,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<String> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get isDeleted => $composableBuilder(
+    column: $table.isDeleted,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$CountersTableAnnotationComposer
@@ -10695,6 +13153,12 @@ class $$CountersTableAnnotationComposer
 
   GeneratedColumn<int> get value =>
       $composableBuilder(column: $table.value, builder: (column) => column);
+
+  GeneratedColumn<String> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+
+  GeneratedColumn<bool> get isDeleted =>
+      $composableBuilder(column: $table.isDeleted, builder: (column) => column);
 }
 
 class $$CountersTableTableManager
@@ -10727,16 +13191,28 @@ class $$CountersTableTableManager
               ({
                 Value<String> name = const Value.absent(),
                 Value<int> value = const Value.absent(),
+                Value<String> updatedAt = const Value.absent(),
+                Value<bool> isDeleted = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
-              }) => CountersCompanion(name: name, value: value, rowid: rowid),
+              }) => CountersCompanion(
+                name: name,
+                value: value,
+                updatedAt: updatedAt,
+                isDeleted: isDeleted,
+                rowid: rowid,
+              ),
           createCompanionCallback:
               ({
                 required String name,
                 Value<int> value = const Value.absent(),
+                Value<String> updatedAt = const Value.absent(),
+                Value<bool> isDeleted = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => CountersCompanion.insert(
                 name: name,
                 value: value,
+                updatedAt: updatedAt,
+                isDeleted: isDeleted,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -11506,6 +13982,8 @@ typedef $$ShopSettingsTableTableCreateCompanionBuilder =
       required String address,
       required String services,
       Value<String?> upiId,
+      Value<String> updatedAt,
+      Value<bool> isDeleted,
       Value<int> rowid,
     });
 typedef $$ShopSettingsTableTableUpdateCompanionBuilder =
@@ -11517,6 +13995,8 @@ typedef $$ShopSettingsTableTableUpdateCompanionBuilder =
       Value<String> address,
       Value<String> services,
       Value<String?> upiId,
+      Value<String> updatedAt,
+      Value<bool> isDeleted,
       Value<int> rowid,
     });
 
@@ -11561,6 +14041,16 @@ class $$ShopSettingsTableTableFilterComposer
 
   ColumnFilters<String> get upiId => $composableBuilder(
     column: $table.upiId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get isDeleted => $composableBuilder(
+    column: $table.isDeleted,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -11608,6 +14098,16 @@ class $$ShopSettingsTableTableOrderingComposer
     column: $table.upiId,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<String> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get isDeleted => $composableBuilder(
+    column: $table.isDeleted,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$ShopSettingsTableTableAnnotationComposer
@@ -11641,6 +14141,12 @@ class $$ShopSettingsTableTableAnnotationComposer
 
   GeneratedColumn<String> get upiId =>
       $composableBuilder(column: $table.upiId, builder: (column) => column);
+
+  GeneratedColumn<String> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+
+  GeneratedColumn<bool> get isDeleted =>
+      $composableBuilder(column: $table.isDeleted, builder: (column) => column);
 }
 
 class $$ShopSettingsTableTableTableManager
@@ -11690,6 +14196,8 @@ class $$ShopSettingsTableTableTableManager
                 Value<String> address = const Value.absent(),
                 Value<String> services = const Value.absent(),
                 Value<String?> upiId = const Value.absent(),
+                Value<String> updatedAt = const Value.absent(),
+                Value<bool> isDeleted = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => ShopSettingsTableCompanion(
                 id: id,
@@ -11699,6 +14207,8 @@ class $$ShopSettingsTableTableTableManager
                 address: address,
                 services: services,
                 upiId: upiId,
+                updatedAt: updatedAt,
+                isDeleted: isDeleted,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -11710,6 +14220,8 @@ class $$ShopSettingsTableTableTableManager
                 required String address,
                 required String services,
                 Value<String?> upiId = const Value.absent(),
+                Value<String> updatedAt = const Value.absent(),
+                Value<bool> isDeleted = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => ShopSettingsTableCompanion.insert(
                 id: id,
@@ -11719,6 +14231,8 @@ class $$ShopSettingsTableTableTableManager
                 address: address,
                 services: services,
                 upiId: upiId,
+                updatedAt: updatedAt,
+                isDeleted: isDeleted,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -11744,6 +14258,408 @@ typedef $$ShopSettingsTableTableProcessedTableManager =
         BaseReferences<_$AppDatabase, $ShopSettingsTableTable, ShopSettingsRow>,
       ),
       ShopSettingsRow,
+      PrefetchHooks Function()
+    >;
+typedef $$SyncOutboxTableCreateCompanionBuilder =
+    SyncOutboxCompanion Function({
+      required String id,
+      required String entityType,
+      required String entityId,
+      required String operation,
+      required String payloadJson,
+      required String createdAt,
+      Value<int> retryCount,
+      Value<String?> lastError,
+      Value<int> rowid,
+    });
+typedef $$SyncOutboxTableUpdateCompanionBuilder =
+    SyncOutboxCompanion Function({
+      Value<String> id,
+      Value<String> entityType,
+      Value<String> entityId,
+      Value<String> operation,
+      Value<String> payloadJson,
+      Value<String> createdAt,
+      Value<int> retryCount,
+      Value<String?> lastError,
+      Value<int> rowid,
+    });
+
+class $$SyncOutboxTableFilterComposer
+    extends Composer<_$AppDatabase, $SyncOutboxTable> {
+  $$SyncOutboxTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get entityType => $composableBuilder(
+    column: $table.entityType,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get entityId => $composableBuilder(
+    column: $table.entityId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get operation => $composableBuilder(
+    column: $table.operation,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get payloadJson => $composableBuilder(
+    column: $table.payloadJson,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get retryCount => $composableBuilder(
+    column: $table.retryCount,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get lastError => $composableBuilder(
+    column: $table.lastError,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$SyncOutboxTableOrderingComposer
+    extends Composer<_$AppDatabase, $SyncOutboxTable> {
+  $$SyncOutboxTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get entityType => $composableBuilder(
+    column: $table.entityType,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get entityId => $composableBuilder(
+    column: $table.entityId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get operation => $composableBuilder(
+    column: $table.operation,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get payloadJson => $composableBuilder(
+    column: $table.payloadJson,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get retryCount => $composableBuilder(
+    column: $table.retryCount,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get lastError => $composableBuilder(
+    column: $table.lastError,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$SyncOutboxTableAnnotationComposer
+    extends Composer<_$AppDatabase, $SyncOutboxTable> {
+  $$SyncOutboxTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get entityType => $composableBuilder(
+    column: $table.entityType,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get entityId =>
+      $composableBuilder(column: $table.entityId, builder: (column) => column);
+
+  GeneratedColumn<String> get operation =>
+      $composableBuilder(column: $table.operation, builder: (column) => column);
+
+  GeneratedColumn<String> get payloadJson => $composableBuilder(
+    column: $table.payloadJson,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumn<int> get retryCount => $composableBuilder(
+    column: $table.retryCount,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get lastError =>
+      $composableBuilder(column: $table.lastError, builder: (column) => column);
+}
+
+class $$SyncOutboxTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $SyncOutboxTable,
+          SyncOutboxRow,
+          $$SyncOutboxTableFilterComposer,
+          $$SyncOutboxTableOrderingComposer,
+          $$SyncOutboxTableAnnotationComposer,
+          $$SyncOutboxTableCreateCompanionBuilder,
+          $$SyncOutboxTableUpdateCompanionBuilder,
+          (
+            SyncOutboxRow,
+            BaseReferences<_$AppDatabase, $SyncOutboxTable, SyncOutboxRow>,
+          ),
+          SyncOutboxRow,
+          PrefetchHooks Function()
+        > {
+  $$SyncOutboxTableTableManager(_$AppDatabase db, $SyncOutboxTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$SyncOutboxTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$SyncOutboxTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$SyncOutboxTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> entityType = const Value.absent(),
+                Value<String> entityId = const Value.absent(),
+                Value<String> operation = const Value.absent(),
+                Value<String> payloadJson = const Value.absent(),
+                Value<String> createdAt = const Value.absent(),
+                Value<int> retryCount = const Value.absent(),
+                Value<String?> lastError = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => SyncOutboxCompanion(
+                id: id,
+                entityType: entityType,
+                entityId: entityId,
+                operation: operation,
+                payloadJson: payloadJson,
+                createdAt: createdAt,
+                retryCount: retryCount,
+                lastError: lastError,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String entityType,
+                required String entityId,
+                required String operation,
+                required String payloadJson,
+                required String createdAt,
+                Value<int> retryCount = const Value.absent(),
+                Value<String?> lastError = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => SyncOutboxCompanion.insert(
+                id: id,
+                entityType: entityType,
+                entityId: entityId,
+                operation: operation,
+                payloadJson: payloadJson,
+                createdAt: createdAt,
+                retryCount: retryCount,
+                lastError: lastError,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$SyncOutboxTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $SyncOutboxTable,
+      SyncOutboxRow,
+      $$SyncOutboxTableFilterComposer,
+      $$SyncOutboxTableOrderingComposer,
+      $$SyncOutboxTableAnnotationComposer,
+      $$SyncOutboxTableCreateCompanionBuilder,
+      $$SyncOutboxTableUpdateCompanionBuilder,
+      (
+        SyncOutboxRow,
+        BaseReferences<_$AppDatabase, $SyncOutboxTable, SyncOutboxRow>,
+      ),
+      SyncOutboxRow,
+      PrefetchHooks Function()
+    >;
+typedef $$SyncStateTableCreateCompanionBuilder =
+    SyncStateCompanion Function({
+      required String key,
+      required String value,
+      Value<int> rowid,
+    });
+typedef $$SyncStateTableUpdateCompanionBuilder =
+    SyncStateCompanion Function({
+      Value<String> key,
+      Value<String> value,
+      Value<int> rowid,
+    });
+
+class $$SyncStateTableFilterComposer
+    extends Composer<_$AppDatabase, $SyncStateTable> {
+  $$SyncStateTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get key => $composableBuilder(
+    column: $table.key,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get value => $composableBuilder(
+    column: $table.value,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$SyncStateTableOrderingComposer
+    extends Composer<_$AppDatabase, $SyncStateTable> {
+  $$SyncStateTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get key => $composableBuilder(
+    column: $table.key,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get value => $composableBuilder(
+    column: $table.value,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$SyncStateTableAnnotationComposer
+    extends Composer<_$AppDatabase, $SyncStateTable> {
+  $$SyncStateTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get key =>
+      $composableBuilder(column: $table.key, builder: (column) => column);
+
+  GeneratedColumn<String> get value =>
+      $composableBuilder(column: $table.value, builder: (column) => column);
+}
+
+class $$SyncStateTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $SyncStateTable,
+          SyncStateRow,
+          $$SyncStateTableFilterComposer,
+          $$SyncStateTableOrderingComposer,
+          $$SyncStateTableAnnotationComposer,
+          $$SyncStateTableCreateCompanionBuilder,
+          $$SyncStateTableUpdateCompanionBuilder,
+          (
+            SyncStateRow,
+            BaseReferences<_$AppDatabase, $SyncStateTable, SyncStateRow>,
+          ),
+          SyncStateRow,
+          PrefetchHooks Function()
+        > {
+  $$SyncStateTableTableManager(_$AppDatabase db, $SyncStateTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$SyncStateTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$SyncStateTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$SyncStateTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> key = const Value.absent(),
+                Value<String> value = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => SyncStateCompanion(key: key, value: value, rowid: rowid),
+          createCompanionCallback:
+              ({
+                required String key,
+                required String value,
+                Value<int> rowid = const Value.absent(),
+              }) => SyncStateCompanion.insert(
+                key: key,
+                value: value,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$SyncStateTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $SyncStateTable,
+      SyncStateRow,
+      $$SyncStateTableFilterComposer,
+      $$SyncStateTableOrderingComposer,
+      $$SyncStateTableAnnotationComposer,
+      $$SyncStateTableCreateCompanionBuilder,
+      $$SyncStateTableUpdateCompanionBuilder,
+      (
+        SyncStateRow,
+        BaseReferences<_$AppDatabase, $SyncStateTable, SyncStateRow>,
+      ),
+      SyncStateRow,
       PrefetchHooks Function()
     >;
 
@@ -11787,4 +14703,8 @@ class $AppDatabaseManager {
       );
   $$ShopSettingsTableTableTableManager get shopSettingsTable =>
       $$ShopSettingsTableTableTableManager(_db, _db.shopSettingsTable);
+  $$SyncOutboxTableTableManager get syncOutbox =>
+      $$SyncOutboxTableTableManager(_db, _db.syncOutbox);
+  $$SyncStateTableTableManager get syncState =>
+      $$SyncStateTableTableManager(_db, _db.syncState);
 }

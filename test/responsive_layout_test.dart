@@ -2,7 +2,26 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:inventory_management_system/core/di/providers.dart';
+import 'package:inventory_management_system/core/network/connectivity_service.dart';
+import 'package:inventory_management_system/core/network/secure_storage_service.dart';
+import 'package:inventory_management_system/features/auth/auth.dart';
 import 'package:inventory_management_system/main.dart';
+
+class _TestAuthNotifier extends AuthNotifier {
+  @override
+  Future<AppSessionState> build() async =>
+      const SessionActiveWritable(isLegacyBypass: true);
+}
+
+ProviderScope _authenticatedApp() => ProviderScope(
+      overrides: [
+        secureStorageProvider.overrideWithValue(InMemorySecureStorageService()),
+        connectivityServiceProvider.overrideWithValue(StaticConnectivityService()),
+        authStateProvider.overrideWith(_TestAuthNotifier.new),
+      ],
+      child: const InventoryManagementApp(),
+    );
 
 void main() {
   final testDevices = <String, Size>{
@@ -23,7 +42,7 @@ void main() {
         addTearDown(tester.view.resetDevicePixelRatio);
 
         await tester.pumpWidget(
-          const ProviderScope(child: InventoryManagementApp()),
+          _authenticatedApp(),
         );
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 300));
@@ -51,7 +70,7 @@ void main() {
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
 
       await tester.pumpWidget(
-        const ProviderScope(child: InventoryManagementApp()),
+        _authenticatedApp(),
       );
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
@@ -67,7 +86,7 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
 
       await tester.pumpWidget(
-        const ProviderScope(child: InventoryManagementApp()),
+        _authenticatedApp(),
       );
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 200));

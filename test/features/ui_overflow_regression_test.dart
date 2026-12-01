@@ -32,7 +32,7 @@ void main() {
         'Complete Battery & Alternator Assembly Overhaul (Special Import Part)',
     labourCharge: 0.0,
     serviceDate: '2026-11-23',
-    status: 'pending',
+    status: ServiceStatus.pending,
     advanceAmount: 25000.0,
     advancePaymentMode: 'UPI',
     advanceNotes: 'Advance payment received via PhonePe on 23rd Nov',

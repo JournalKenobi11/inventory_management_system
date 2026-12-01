@@ -21,6 +21,7 @@ final customerServiceProvider = Provider<CustomerService>((ref) {
       final services = await serviceRepo.getByCustomerId(customerId);
       return services.isNotEmpty;
     },
+    remoteDeleteGateway: ref.read(remoteDeleteGatewayProvider),
   );
 });
 

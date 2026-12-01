@@ -1,4 +1,5 @@
 import '../../../core/errors/app_exceptions.dart';
+import '../../../core/network/remote_delete_gateway.dart';
 import '../../../core/utils/date_utils.dart';
 import '../../../core/utils/id_generator.dart';
 import '../models/customer.dart';
@@ -7,10 +8,12 @@ import '../repositories/interfaces/customer_repository.dart';
 class CustomerService {
   final CustomerRepository repository;
   final Future<bool> Function(String customerId)? hasBillingHistory;
+  final RemoteDeleteGateway? remoteDeleteGateway;
 
   CustomerService(
     this.repository, {
     this.hasBillingHistory,
+    this.remoteDeleteGateway,
   });
 
   Future<Customer> createCustomer({
@@ -81,6 +84,9 @@ class CustomerService {
       throw ValidationException(
         'Customer cannot be deleted because service/billing history exists.',
       );
+    }
+    if (remoteDeleteGateway != null) {
+      await remoteDeleteGateway!.deleteResource('customers', id);
     }
     return repository.delete(id);
   }

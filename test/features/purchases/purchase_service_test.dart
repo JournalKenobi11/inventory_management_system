@@ -1,5 +1,6 @@
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:inventory_management_system/core/database/drift_transaction_runner.dart';
 import 'package:inventory_management_system/database/app_database.dart';
 import 'package:inventory_management_system/features/parts/repositories/sqlite/sqlite_part_repository.dart';
 import 'package:inventory_management_system/features/parts/services/part_service.dart';
@@ -26,7 +27,7 @@ void main() {
     purchaseService = PurchaseService(
       purchaseRepository,
       partService,
-      database,
+      DriftTransactionRunner(database),
     );
   });
 

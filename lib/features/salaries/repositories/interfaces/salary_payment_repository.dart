@@ -16,6 +16,6 @@ abstract class SalaryPaymentRepository {
 
   Future<void> updateStatus({
     required String paymentId,
-    required String status,
+    required SalaryPaymentStatus status,
   });
 }

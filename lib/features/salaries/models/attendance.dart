@@ -27,7 +27,10 @@ class Attendance {
     required this.date,
     required this.status,
     this.reportingTime,
-  });
+  }) : assert(
+         status != AttendanceStatus.absent || reportingTime == null,
+         'Absent attendance cannot have a reportingTime',
+       );
 
   /// An employee is late if marked Present and reporting time is strictly after the standard reporting time.
   /// Absent is NEVER late.
@@ -61,13 +64,15 @@ class Attendance {
     ReportingTime? reportingTime,
     bool clearReportingTime = false,
   }) {
+    final nextStatus = status ?? this.status;
     return Attendance(
       id: id ?? this.id,
       employeeId: employeeId ?? this.employeeId,
       date: date ?? this.date,
-      status: status ?? this.status,
-      reportingTime:
-          clearReportingTime ? null : (reportingTime ?? this.reportingTime),
+      status: nextStatus,
+      reportingTime: (nextStatus == AttendanceStatus.absent || clearReportingTime)
+          ? null
+          : (reportingTime ?? this.reportingTime),
     );
   }
 
@@ -82,12 +87,15 @@ class Attendance {
   }
 
   factory Attendance.fromJson(Map<String, dynamic> json) {
+    final parsedStatus = AttendanceStatus.fromString(json['status'] as String);
     return Attendance(
       id: json['id'] as String,
       employeeId: json['employeeId'] as String,
       date: json['date'] as String,
-      status: AttendanceStatus.fromString(json['status'] as String),
-      reportingTime: ReportingTime.tryParse(json['reportingTime'] as String?),
+      status: parsedStatus,
+      reportingTime: parsedStatus == AttendanceStatus.absent
+          ? null
+          : ReportingTime.tryParse(json['reportingTime'] as String?),
     );
   }
 

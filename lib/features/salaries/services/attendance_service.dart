@@ -1,4 +1,5 @@
 import '../../../core/errors/app_exceptions.dart';
+import '../../../core/network/remote_delete_gateway.dart';
 import '../../../core/utils/id_generator.dart';
 import '../models/attendance.dart';
 import '../models/attendance_config.dart';
@@ -11,11 +12,13 @@ class AttendanceService {
   final EmployeeRepository employeeRepository;
   final AttendanceRepository attendanceRepository;
   final AttendanceConfig config;
+  final RemoteDeleteGateway? remoteDeleteGateway;
 
   AttendanceService(
     this.employeeRepository,
     this.attendanceRepository, {
     this.config = AttendanceConfig.defaultConfig,
+    this.remoteDeleteGateway,
   });
 
   /// Formats a DateTime as YYYY-MM-DD
@@ -208,6 +211,9 @@ class AttendanceService {
     final existing = await attendanceRepository.getById(id);
     if (existing == null) {
       throw NotFoundException('Attendance', id);
+    }
+    if (remoteDeleteGateway != null) {
+      await remoteDeleteGateway!.deleteResource('attendances', id);
     }
     await attendanceRepository.delete(id);
   }

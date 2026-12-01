@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/employee.dart';
+import '../models/salary_payment.dart';
 import '../providers/salary_provider.dart';
 
 class SalaryPaymentEntryScreen extends ConsumerStatefulWidget {
@@ -26,7 +27,7 @@ class _SalaryPaymentEntryScreenState
   double? _owedThisMonth;
   bool _loadingOwed = false;
   Map<String, dynamic>? _attendanceSummary;
-  String _status = 'paid';
+  SalaryPaymentStatus _status = SalaryPaymentStatus.paid;
   bool _saving = false;
 
   @override
@@ -452,7 +453,7 @@ class _SalaryPaymentEntryScreenState
             const SizedBox(height: 16),
 
             // Status Dropdown
-            DropdownButtonFormField<String>(
+            DropdownButtonFormField<SalaryPaymentStatus>(
               isExpanded: true,
               initialValue: _status,
               decoration: const InputDecoration(
@@ -461,7 +462,7 @@ class _SalaryPaymentEntryScreenState
               ),
               items: const [
                 DropdownMenuItem(
-                  value: 'paid',
+                  value: SalaryPaymentStatus.paid,
                   child: Row(
                     children: [
                       Icon(Icons.check_circle, color: Colors.green, size: 18),
@@ -471,7 +472,7 @@ class _SalaryPaymentEntryScreenState
                   ),
                 ),
                 DropdownMenuItem(
-                  value: 'pending',
+                  value: SalaryPaymentStatus.pending,
                   child: Row(
                     children: [
                       Icon(Icons.pending, color: Colors.orange, size: 18),

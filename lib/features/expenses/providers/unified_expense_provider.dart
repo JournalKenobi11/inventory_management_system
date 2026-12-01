@@ -19,7 +19,7 @@ final salaryExpensesProvider =
 
   // Only include paid salary payments.
   final paidPayments = payments
-      .where((p) => p.status.toLowerCase() == 'paid')
+      .where((p) => p.isPaid)
       .toList();
 
   return paidPayments.map((SalaryPayment payment) {

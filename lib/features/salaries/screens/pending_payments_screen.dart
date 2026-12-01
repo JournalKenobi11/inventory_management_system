@@ -46,8 +46,7 @@ class _PendingPaymentsScreenState
             data: (payments) {
               final pending = payments
                   .where(
-                    (payment) =>
-                        payment.status == 'pending',
+                    (payment) => payment.isPending,
                   )
                   .toList();
 
@@ -87,7 +86,7 @@ class _PendingPaymentsScreenState
                             )
                             .markStatus(
                               paymentId: payment.id,
-                              status: 'paid',
+                              status: SalaryPaymentStatus.paid,
                             );
                       } catch (error) {
                         if (!context.mounted) {
