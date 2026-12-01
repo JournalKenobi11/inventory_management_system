@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../providers/auth_provider.dart';
+import '../services/legacy_migration_service.dart';
 
 class ShopSetupScreen extends ConsumerStatefulWidget {
   const ShopSetupScreen({super.key});
@@ -23,6 +24,46 @@ class _ShopSetupScreenState extends ConsumerState<ShopSetupScreen> {
 
   bool _isSaving = false;
   String? _error;
+  LegacyShopPreview? _legacyPreview;
+
+  @override
+  void initState() {
+    super.initState();
+    Future.microtask(_detectLegacyData);
+  }
+
+  Future<void> _detectLegacyData() async {
+    try {
+      final preview = await ref
+          .read(legacyMigrationServiceProvider)
+          .detectLegacyDatabase();
+      if (!mounted || !preview.hasLegacyDatabase) return;
+      final s = preview.shopSettings;
+      setState(() {
+        _legacyPreview = preview;
+        if (s != null) {
+          if (_businessController.text.isEmpty) {
+            _businessController.text = s.businessName;
+          }
+          if (_ownerController.text.isEmpty) {
+            _ownerController.text = s.ownerName;
+          }
+          if (_phoneController.text.isEmpty) {
+            _phoneController.text = s.phone;
+          }
+          if (_addressController.text.isEmpty) {
+            _addressController.text = s.address;
+          }
+          _servicesController.text = s.services;
+          if (_upiController.text.isEmpty) {
+            _upiController.text = s.upiId;
+          }
+        }
+      });
+    } catch (_) {
+      // Ignore if legacy detection fails
+    }
+  }
 
   @override
   void dispose() {
@@ -80,6 +121,26 @@ class _ShopSetupScreenState extends ConsumerState<ShopSetupScreen> {
                     style: Theme.of(context).textTheme.titleLarge,
                   ),
                   const SizedBox(height: 16),
+                  if (_legacyPreview != null &&
+                      _legacyPreview!.hasLegacyDatabase) ...[
+                    Material(
+                      color: Theme.of(context).colorScheme.primaryContainer,
+                      borderRadius: BorderRadius.circular(8),
+                      child: Padding(
+                        padding: const EdgeInsets.all(12),
+                        child: Text(
+                          'Existing offline data found (${_legacyPreview!.totalRecords} records). '
+                          'It will be imported into your account automatically after setup.',
+                          style: TextStyle(
+                            color: Theme.of(context)
+                                .colorScheme
+                                .onPrimaryContainer,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                  ],
                   if (_error != null) ...[
                     Text(
                       _error!,

@@ -7,6 +7,7 @@ import '../models/auth_models.dart';
 import '../repositories/api/api_auth_repository.dart';
 import '../repositories/interfaces/auth_repository.dart';
 import '../services/auth_service.dart';
+import '../services/legacy_migration_service.dart';
 
 final authRepositoryProvider = Provider<AuthRepository>((ref) {
   return ApiAuthRepository(ref.watch(apiClientProvider));
@@ -18,6 +19,10 @@ final authServiceProvider = Provider<AuthService>((ref) {
     storage: ref.watch(secureStorageProvider),
     featureGate: ref.watch(featureGateServiceProvider),
   );
+});
+
+final legacyMigrationServiceProvider = Provider<LegacyMigrationService>((ref) {
+  return LegacyMigrationService();
 });
 
 final authStateProvider =
@@ -142,6 +147,18 @@ class AuthNotifier extends AsyncNotifier<AppSessionState> {
       services: services,
       upiId: upiId,
     );
+
+    if (user.shopId != null && user.shopId!.isNotEmpty) {
+      final migration = ref.read(legacyMigrationServiceProvider);
+      final apiClient = ref.read(apiClientProvider);
+      await migration.migrateLegacyToShop(
+        shopId: user.shopId!,
+        importPersonalFinance: (payload) async {
+          await apiClient.post('/personal-finance/import', body: payload);
+        },
+      );
+    }
+
     state = AsyncData(await _resolveAuthenticatedState(user));
   }
 

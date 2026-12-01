@@ -87,7 +87,7 @@ A **Tenant** equals one **Shop** (`shop_id` UUID). Because v1 targets a single o
    - Unique constraints like `part_number` (`Parts`) and `invoice_number` (`Invoices`) become composite constraints scoped per tenant: `UNIQUE (shop_id, part_number)` and `UNIQUE (shop_id, invoice_number)`.
 3. **Client Isolation (Local SQLite):**
    - Instead of a single static filename `inventory_management.sqlite` ([app_database.dart#L319](file:///c:/Users/aasha/OneDrive/Desktop/inventory_management_system/lib/database/app_database.dart#L319)), store one SQLite database file per `shop_id`: `shop_<shop_id>.sqlite`.
-   - **Legacy Upgrade Path:** When an existing single-shop user upgrades and creates/links their SaaS shop for the first time, migrate/import their existing `inventory_management.sqlite` (replacing `'primary_shop'` in `shop_settings` with `shop_id`) and push it to the server as initial seed data.
+   - **Legacy Upgrade Path:** When an existing single-shop user upgrades and creates/links their SaaS shop for the first time, `LegacyMigrationService` detects `inventory_management.sqlite`, pre-fills `ShopSetupScreen` from `shop_settings` (`'primary_shop'`), copies the DB to `shop_<shop_id>.sqlite` (running Drift `v7 → v8`), queues all synced business rows into `sync_outbox`, uploads legacy `personal_finance_*` rows once via `POST /api/v1/personal-finance/import`, and renames the old file to `inventory_management.sqlite.migrated.bak`.
    - Logging out or switching accounts never leaks one shop's SQLite rows into another shop's session.
 
 ---
@@ -366,7 +366,7 @@ inventory-saas-backend/
 │   │   ├── shop.py               # /shop/setup, /shop/settings
 │   │   ├── sync.py               # /sync/push, /sync/pull
 │   │   ├── deletes.py            # Online-only DELETE endpoints (/customers/{id}, /employees/{id}, /attendances/{id})
-│   │   ├── personal_finance.py   # /personal-finance/accounts, /transactions, /summary
+│   │   ├── personal_finance.py   # /personal-finance/accounts, /transactions, /summary, /import (legacy onboarding)
 │   │   ├── subscriptions.py      # /subscriptions/checkout, /webhooks/youpi, /entitlement
 │   │   ├── backups.py            # /backups/upload, /backups/list, /backups/{id}/restore
 │   │   └── admin.py              # /admin (FastAPI HTML dashboard) + /admin/api/*
