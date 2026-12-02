@@ -63,7 +63,10 @@ class AuthNotifier extends AsyncNotifier<AppSessionState> {
       return SessionNeedsShopSetup(user: user);
     }
 
-    final eval = await _gate.evaluate(expectedDeviceId: user.deviceId);
+    final eval = await _gate.evaluate(
+      expectedDeviceId: user.deviceId,
+      expectedShopId: user.shopId,
+    );
     if (eval.isDeviceReplaced) {
       final outboxCount = await _countOutboxIfPresent();
       if (outboxCount > 0) {

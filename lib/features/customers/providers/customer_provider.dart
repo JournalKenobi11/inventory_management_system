@@ -22,6 +22,7 @@ final customerServiceProvider = Provider<CustomerService>((ref) {
       return services.isNotEmpty;
     },
     remoteDeleteGateway: ref.read(remoteDeleteGatewayProvider),
+    featureGate: ref.watch(featureGateServiceProvider),
   );
 });
 

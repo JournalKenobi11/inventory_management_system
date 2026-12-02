@@ -1,4 +1,6 @@
 import '../../../core/errors/app_exceptions.dart';
+import '../../../core/feature_gate/feature_gate_service.dart';
+import '../../../core/feature_gate/feature_key.dart';
 import '../../../core/utils/date_utils.dart';
 import '../../../core/utils/id_generator.dart';
 import '../models/part.dart';
@@ -9,8 +11,13 @@ import '../repositories/interfaces/stock_movement_repository.dart';
 class PartService {
   final PartRepository repository;
   final StockMovementRepository? stockMovementRepository;
+  final FeatureGateService? featureGate;
 
-  PartService(this.repository, [this.stockMovementRepository]);
+  PartService(
+    this.repository, [
+    this.stockMovementRepository,
+    this.featureGate,
+  ]);
 
   Future<Part> createPart({
     required String partNumber,
@@ -21,6 +28,18 @@ class PartService {
     int currentStock = 0,
     int lowStockThreshold = 5,
   }) async {
+    if (featureGate != null) {
+      await featureGate!.requireWritable();
+      if (!await featureGate!.isUnlocked(FeatureKey.unlimitedParts)) {
+        final count = (await repository.getAll()).length;
+        if (count >= FeatureMatrix.freePartLimit) {
+          throw FeatureGatedException(
+            'Free plan is limited to ${FeatureMatrix.freePartLimit} parts. Upgrade to Pro for unlimited parts.',
+          );
+        }
+      }
+    }
+
     _validatePart(
       partNumber: partNumber,
       partName: partName,
@@ -125,6 +144,9 @@ class PartService {
   }
 
   Future<void> updatePart(Part part) async {
+    if (featureGate != null) {
+      await featureGate!.requireWritable();
+    }
     _validatePart(
       partNumber: part.partNumber,
       partName: part.partName,
@@ -157,6 +179,9 @@ class PartService {
     String? referenceId,
     String? notes,
   }) async {
+    if (featureGate != null) {
+      await featureGate!.requireWritable();
+    }
     final part = await repository.getById(partId);
 
     if (part == null) {

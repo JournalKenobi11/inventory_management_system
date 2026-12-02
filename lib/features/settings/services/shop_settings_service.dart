@@ -1,19 +1,24 @@
 import '../../../core/errors/app_exceptions.dart';
+import '../../../core/feature_gate/feature_gate_service.dart';
 import '../models/shop_settings.dart';
 import '../repositories/interfaces/shop_settings_repository.dart';
 
 class ShopSettingsService {
   final ShopSettingsRepository repository;
+  final FeatureGateService? featureGate;
 
   static final RegExp _upiRegex = RegExp(r'^[a-zA-Z0-9.\-_]{2,256}@[a-zA-Z]{2,64}$');
 
-  ShopSettingsService(this.repository);
+  ShopSettingsService(this.repository, [this.featureGate]);
 
   Future<ShopSettings> getSettings() async {
     return await repository.getSettings();
   }
 
   Future<void> saveSettings(ShopSettings settings) async {
+    if (featureGate != null) {
+      await featureGate!.requireWritable();
+    }
     validateSettings(settings);
     await repository.saveSettings(settings);
   }

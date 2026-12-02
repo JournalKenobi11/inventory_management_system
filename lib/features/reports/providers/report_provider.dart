@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/di/providers.dart';
 import '../../billing/billing.dart';
 import '../../customers/customers.dart';
 import '../../expenses/expenses.dart';
@@ -17,6 +18,7 @@ final reportServiceProvider = Provider<ReportService>((ref) {
     expenseService: ref.watch(expenseServiceProvider),
     salaryService: ref.watch(salaryServiceProvider),
     purchaseService: ref.watch(purchaseServiceProvider),
+    featureGate: ref.watch(featureGateServiceProvider),
   );
 });
 

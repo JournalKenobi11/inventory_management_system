@@ -1,4 +1,5 @@
 import '../../../core/errors/app_exceptions.dart';
+import '../../../core/feature_gate/feature_gate_service.dart';
 import '../../../core/network/remote_delete_gateway.dart';
 import '../../../core/utils/id_generator.dart';
 import '../models/attendance.dart';
@@ -13,12 +14,14 @@ class AttendanceService {
   final AttendanceRepository attendanceRepository;
   final AttendanceConfig config;
   final RemoteDeleteGateway? remoteDeleteGateway;
+  final FeatureGateService? featureGate;
 
   AttendanceService(
     this.employeeRepository,
     this.attendanceRepository, {
     this.config = AttendanceConfig.defaultConfig,
     this.remoteDeleteGateway,
+    this.featureGate,
   });
 
   /// Formats a DateTime as YYYY-MM-DD
@@ -40,6 +43,7 @@ class AttendanceService {
     required AttendanceStatus status,
     ReportingTime? reportingTime,
   }) async {
+    if (featureGate != null) await featureGate!.requireWritable();
     final cleanEmpId = employeeId.trim();
     if (cleanEmpId.isEmpty) {
       throw ValidationException('Employee ID cannot be empty.');
@@ -94,6 +98,7 @@ class AttendanceService {
 
   /// Updates an existing attendance record.
   Future<void> updateAttendance(Attendance attendance) async {
+    if (featureGate != null) await featureGate!.requireWritable();
     final existing = await attendanceRepository.getById(attendance.id);
     if (existing == null) {
       throw NotFoundException('Attendance', attendance.id);
@@ -208,6 +213,7 @@ class AttendanceService {
 
   /// Deletes an attendance record by ID.
   Future<void> deleteAttendance(String id) async {
+    if (featureGate != null) await featureGate!.requireWritable();
     final existing = await attendanceRepository.getById(id);
     if (existing == null) {
       throw NotFoundException('Attendance', id);

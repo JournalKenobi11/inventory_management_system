@@ -88,6 +88,8 @@ class ApiClient {
     bool authenticated = true,
     bool isRetryAfterRefresh = false,
   }) async {
+    ApiConfig.assertProductionSafe(configuredBaseUrl: baseUrl);
+
     final normalizedPath = path.startsWith('/') ? path : '/$path';
     final uri = Uri.parse('$baseUrl$normalizedPath').replace(
       queryParameters:
@@ -118,7 +120,8 @@ class ApiClient {
     if (deviceSecret != null && deviceSecret.isNotEmpty) {
       final timestamp =
           (DateTime.now().toUtc().millisecondsSinceEpoch ~/ 1000).toString();
-      final signaturePayload = '$method${uri.path}$timestamp$encodedBody';
+      final signedPath = uri.hasQuery ? '${uri.path}?${uri.query}' : uri.path;
+      final signaturePayload = '$method$signedPath$timestamp$encodedBody';
       final hmac = Hmac(sha256, utf8.encode(deviceSecret));
       final digest = hmac.convert(utf8.encode(signaturePayload));
       headers['X-Request-Timestamp'] = timestamp;

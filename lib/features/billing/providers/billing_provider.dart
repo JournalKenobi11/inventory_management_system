@@ -66,6 +66,7 @@ final billingServiceProvider =
       );
       syncService.scheduleDebouncedSync();
     },
+    ref.watch(featureGateServiceProvider),
   );
 });
 

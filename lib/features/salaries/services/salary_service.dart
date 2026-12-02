@@ -1,4 +1,5 @@
 import '../../../core/errors/app_exceptions.dart';
+import '../../../core/feature_gate/feature_gate_service.dart';
 import '../../../core/network/remote_delete_gateway.dart';
 import '../../../core/utils/date_utils.dart';
 import '../../../core/utils/id_generator.dart';
@@ -14,18 +15,21 @@ class SalaryService {
   final SalaryPaymentRepository salaryPaymentRepository;
   final AttendanceRepository? attendanceRepository;
   final RemoteDeleteGateway? remoteDeleteGateway;
+  final FeatureGateService? featureGate;
 
   SalaryService(
     this.employeeRepository,
     this.salaryPaymentRepository, [
     this.attendanceRepository,
     this.remoteDeleteGateway,
+    this.featureGate,
   ]);
 
   Future<Employee> createEmployee({
     required String name,
     required double monthlySalary,
   }) async {
+    if (featureGate != null) await featureGate!.requireWritable();
     final cleanName = name.trim();
 
     if (cleanName.isEmpty) {
@@ -58,6 +62,7 @@ class SalaryService {
   }
 
   Future<void> updateEmployee(Employee employee) async {
+    if (featureGate != null) await featureGate!.requireWritable();
     final cleanName = employee.name.trim();
 
     if (cleanName.isEmpty) {
@@ -91,6 +96,7 @@ class SalaryService {
   }
 
   Future<void> deleteEmployee(String id) async {
+    if (featureGate != null) await featureGate!.requireWritable();
     final employee = await employeeRepository.getById(id);
 
     if (employee == null) {
@@ -129,6 +135,7 @@ class SalaryService {
     required double amount,
     SalaryPaymentStatus status = SalaryPaymentStatus.paid,
   }) async {
+    if (featureGate != null) await featureGate!.requireWritable();
     if (employeeId.trim().isEmpty) {
       throw ValidationException(
         'Employee ID cannot be empty.',
@@ -210,6 +217,7 @@ class SalaryService {
     required String paymentId,
     required SalaryPaymentStatus status,
   }) async {
+    if (featureGate != null) await featureGate!.requireWritable();
     final payment =
         await salaryPaymentRepository.getById(paymentId);
 

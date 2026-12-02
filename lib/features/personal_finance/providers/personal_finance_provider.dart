@@ -30,6 +30,7 @@ final personalFinanceServiceProvider = Provider<PersonalFinanceService>((ref) {
   return PersonalFinanceService(
     ref.watch(personalFinanceAccountRepositoryProvider),
     ref.watch(personalFinanceTransactionRepositoryProvider),
+    ref.watch(featureGateServiceProvider),
   );
 });
 

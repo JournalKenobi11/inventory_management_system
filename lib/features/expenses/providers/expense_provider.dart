@@ -18,6 +18,7 @@ final expenseServiceProvider = Provider<ExpenseService>((ref) {
     ref.read(expenseRepositoryProvider),
     ref.read(personalFinanceServiceProvider),
     ref.read(connectivityServiceProvider),
+    ref.watch(featureGateServiceProvider),
   );
 });
 

@@ -1,3 +1,5 @@
+import '../../../core/feature_gate/feature_gate_service.dart';
+import '../../../core/feature_gate/feature_key.dart';
 import '../../billing/billing.dart';
 import '../../customers/customers.dart';
 import '../../expenses/expenses.dart';
@@ -13,6 +15,7 @@ class ReportService {
   final ExpenseService expenseService;
   final SalaryService salaryService;
   final PurchaseService? purchaseService;
+  final FeatureGateService? featureGate;
 
   ReportService({
     required this.billingService,
@@ -21,11 +24,15 @@ class ReportService {
     required this.expenseService,
     required this.salaryService,
     this.purchaseService,
+    this.featureGate,
   });
 
   Future<ComprehensiveReport> getComprehensiveReport(
     ReportDateRange range,
   ) async {
+    if (featureGate != null) {
+      await featureGate!.requirePlanFeatureForRead(FeatureKey.reportsAdvanced);
+    }
     final sales = await getSalesReport(range);
     final expenses = await getExpenseReport(range);
     final profit = await getProfitReport(range);
@@ -165,6 +172,9 @@ class ReportService {
   Future<ProfitReportData> getProfitReport(
     ReportDateRange range,
   ) async {
+    if (featureGate != null) {
+      await featureGate!.requirePlanFeatureForRead(FeatureKey.reportsAdvanced);
+    }
     final salesReport = await getSalesReport(range);
     final expenseReport = await getExpenseReport(range);
 

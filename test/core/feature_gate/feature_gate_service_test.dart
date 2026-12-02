@@ -146,4 +146,72 @@ void main() {
     expect(eval.isClockRollbackDetected, isTrue);
     expect(eval.isReadOnly, isTrue);
   });
+
+  test('denies Pro features when status != active, subExpiresAt passed, or shopId mismatches', () async {
+    final keyPair = await ed25519.newKeyPair();
+    final pub = base64Encode((await keyPair.extractPublicKey()).bytes);
+    final now = DateTime.utc(2026, 12, 1, 10, 0);
+
+    final gate = FeatureGateService(
+      storage: storage,
+      publicKeysByKid: {'kid-v1': pub},
+      nowProvider: () => now,
+    );
+
+    // 1. Expired subscription even within 24h offline grace
+    final expiredSubToken = await verifier.signForTesting(
+      header: const EntitlementHeader(alg: 'EdDSA', typ: 'JWT', kid: 'kid-v1'),
+      payload: EntitlementTokenPayload(
+        sub: 'u1',
+        shopId: 'shop-1',
+        deviceId: 'dev-1',
+        tier: SubscriptionTier.pro,
+        status: 'active',
+        features: {FeatureKey.reportsAdvanced, FeatureKey.serverSync},
+        maxParts: -1,
+        maxActiveDevices: 1,
+        verifiedAt: now,
+        offlineGraceUntil: now.add(const Duration(hours: 24)),
+        subExpiresAt: now.subtract(const Duration(minutes: 1)),
+      ),
+      keyPair: keyPair,
+    );
+    await gate.saveEntitlementToken(expiredSubToken);
+    expect(
+      await gate.isUnlocked(FeatureKey.reportsAdvanced, expectedDeviceId: 'dev-1'),
+      isFalse,
+    );
+    await expectLater(
+      () => gate.requirePlanFeatureForRead(
+        FeatureKey.reportsAdvanced,
+        expectedDeviceId: 'dev-1',
+      ),
+      throwsA(isA<FeatureGatedException>()),
+    );
+
+    // 2. Mismatched shopId fails closed
+    final validToken = await verifier.signForTesting(
+      header: const EntitlementHeader(alg: 'EdDSA', typ: 'JWT', kid: 'kid-v1'),
+      payload: EntitlementTokenPayload(
+        sub: 'u1',
+        shopId: 'shop-1',
+        deviceId: 'dev-1',
+        tier: SubscriptionTier.pro,
+        status: 'active',
+        features: {FeatureKey.reportsAdvanced},
+        maxParts: -1,
+        maxActiveDevices: 1,
+        verifiedAt: now,
+        offlineGraceUntil: now.add(const Duration(hours: 24)),
+      ),
+      keyPair: keyPair,
+    );
+    await gate.saveEntitlementToken(validToken);
+    final mismatchEval = await gate.evaluate(
+      expectedDeviceId: 'dev-1',
+      expectedShopId: 'shop-OTHER',
+    );
+    expect(mismatchEval.isShopMismatch, isTrue);
+    expect(mismatchEval.isReadOnly, isTrue);
+  });
 }

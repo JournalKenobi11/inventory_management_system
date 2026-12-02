@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import '../../../core/database/transaction_runner.dart';
 import '../../../core/errors/app_exceptions.dart';
+import '../../../core/feature_gate/feature_gate_service.dart';
 import '../../../core/utils/date_utils.dart';
 import '../../../core/utils/id_generator.dart';
 import '../../customers/customers.dart';
@@ -24,6 +25,7 @@ class BillingService {
   final PartService partService;
   final TransactionRunner transactionRunner;
   final OutboxMutationRecorder? recordMutation;
+  final FeatureGateService? featureGate;
 
   BillingService(
     this.serviceRepository,
@@ -33,6 +35,7 @@ class BillingService {
     this.partService,
     this.transactionRunner, [
     this.recordMutation,
+    this.featureGate,
   ]);
 
   Future<Service> createJobCard({
@@ -42,6 +45,9 @@ class BillingService {
     String? advancePaymentMode,
     String? advanceNotes,
   }) async {
+    if (featureGate != null) {
+      await featureGate!.requireWritable();
+    }
     final cleanCustomerId = customerId.trim();
     final cleanProblemDesc = problemDesc.trim();
 
@@ -88,6 +94,9 @@ class BillingService {
   }
 
   Future<void> cancelJobCard(String serviceId) async {
+    if (featureGate != null) {
+      await featureGate!.requireWritable();
+    }
     final service = await serviceRepository.getById(serviceId);
     if (service == null) {
       throw NotFoundException('Service', serviceId);
@@ -109,6 +118,9 @@ class BillingService {
     String? advancePaymentMode,
     String? advanceNotes,
   }) async {
+    if (featureGate != null) {
+      await featureGate!.requireWritable();
+    }
     final cleanProblemDesc = problemDesc.trim();
     if (cleanProblemDesc.isEmpty) {
       throw ValidationException('Problem description cannot be empty.');
@@ -155,6 +167,9 @@ class BillingService {
     String? existingServiceId,
     double? advanceAmount,
   }) async {
+    if (featureGate != null) {
+      await featureGate!.requireWritable();
+    }
     final cleanCustomerId = customerId.trim();
     final cleanProblemDesc = problemDesc.trim();
     final cleanServiceReport = serviceReport?.trim();
@@ -412,6 +427,9 @@ class BillingService {
     String? serviceReport,
     required List<ServicePartInput> partsUsed,
   }) async {
+    if (featureGate != null) {
+      await featureGate!.requireWritable();
+    }
     final cleanCustomerId = customerId.trim();
     final cleanProblemDesc = problemDesc.trim();
     final cleanServiceReport = serviceReport?.trim();

@@ -34,4 +34,7 @@ abstract class SyncRepository {
 
   /// Clears synced local business tables when server `sync_epoch` increases.
   Future<void> clearLocalDataForEpochReset();
+
+  /// Exports pending `sync_outbox` mutations as JSON for stranded-device recovery.
+  Future<String> exportUnsyncedOutboxJson();
 }

@@ -1,5 +1,6 @@
 import '../../../core/database/transaction_runner.dart';
 import '../../../core/errors/app_exceptions.dart';
+import '../../../core/feature_gate/feature_gate_service.dart';
 import '../../../core/utils/id_generator.dart';
 import '../../parts/services/part_service.dart';
 import '../models/purchase.dart';
@@ -10,12 +11,14 @@ class PurchaseService {
   final PartService partService;
   final TransactionRunner transactionRunner;
   final OutboxMutationRecorder? recordMutation;
+  final FeatureGateService? featureGate;
 
   PurchaseService(
     this.purchaseRepository,
     this.partService,
     this.transactionRunner, [
     this.recordMutation,
+    this.featureGate,
   ]);
 
   Future<Purchase> recordPurchase({
@@ -23,6 +26,9 @@ class PurchaseService {
     required int quantity,
     required double price,
   }) async {
+    if (featureGate != null) {
+      await featureGate!.requireWritable();
+    }
     if (partId.trim().isEmpty) {
       throw ValidationException('Part ID cannot be empty.');
     }

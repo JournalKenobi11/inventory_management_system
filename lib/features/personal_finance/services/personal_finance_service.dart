@@ -1,4 +1,6 @@
 import '../../../core/errors/app_exceptions.dart';
+import '../../../core/feature_gate/feature_gate_service.dart';
+import '../../../core/feature_gate/feature_key.dart';
 import '../../../core/utils/date_utils.dart';
 import '../../../core/utils/id_generator.dart';
 import '../models/personal_finance_account.dart';
@@ -10,11 +12,23 @@ import '../repositories/interfaces/personal_finance_transaction_repository.dart'
 class PersonalFinanceService {
   final PersonalFinanceAccountRepository accountRepository;
   final PersonalFinanceTransactionRepository transactionRepository;
+  final FeatureGateService? featureGate;
 
-  PersonalFinanceService(this.accountRepository, this.transactionRepository);
+  PersonalFinanceService(
+    this.accountRepository,
+    this.transactionRepository, [
+    this.featureGate,
+  ]);
+
+  Future<void> _requirePersonalFinance() async {
+    if (featureGate != null) {
+      await featureGate!.requireFeature(FeatureKey.personalFinance);
+    }
+  }
 
   /// Retrieves the default "Owner's Account". If none exists, creates it.
   Future<PersonalFinanceAccount> getOwnerAccount() async {
+    await _requirePersonalFinance();
     final existing = await accountRepository.getDefaultAccount();
     if (existing != null) {
       return existing;
@@ -35,6 +49,7 @@ class PersonalFinanceService {
     required String name,
     double openingBalance = 0.0,
   }) async {
+    await _requirePersonalFinance();
     final cleanName = name.trim();
     if (cleanName.isEmpty) {
       throw ValidationException('Account name cannot be empty.');
@@ -58,6 +73,7 @@ class PersonalFinanceService {
     String? accountId,
     required double openingBalance,
   }) async {
+    await _requirePersonalFinance();
     if (openingBalance < 0) {
       throw ValidationException('Opening balance cannot be negative.');
     }
@@ -83,6 +99,7 @@ class PersonalFinanceService {
     String? note,
     String? transactionDate,
   }) async {
+    await _requirePersonalFinance();
     final cleanType = type.trim().toLowerCase();
     if (cleanType != 'credit' && cleanType != 'debit') {
       throw ValidationException(
@@ -138,6 +155,7 @@ class PersonalFinanceService {
   /// Calculates the current running balance:
   /// balance = openingBalance + totalCredits - totalDebits
   Future<double> getCurrentBalance([String? accountId]) async {
+    await _requirePersonalFinance();
     final account = accountId != null
         ? await accountRepository.getById(accountId)
         : await getOwnerAccount();
@@ -160,6 +178,7 @@ class PersonalFinanceService {
   Future<List<PersonalFinanceTransaction>> getTransactions([
     String? accountId,
   ]) async {
+    await _requirePersonalFinance();
     final account = accountId != null
         ? await accountRepository.getById(accountId)
         : await getOwnerAccount();
@@ -177,6 +196,7 @@ class PersonalFinanceService {
     required DateTime start,
     required DateTime end,
   }) async {
+    await _requirePersonalFinance();
     if (start.isAfter(end)) {
       throw ValidationException('Start date cannot be after end date.');
     }
@@ -206,6 +226,7 @@ class PersonalFinanceService {
     String? accountId,
     DateTime? month,
   }) async {
+    await _requirePersonalFinance();
     final account = accountId != null
         ? await accountRepository.getById(accountId)
         : await getOwnerAccount();

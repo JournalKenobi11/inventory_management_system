@@ -1,6 +1,8 @@
 import '../models/expense.dart';
 import '../repositories/interfaces/expense_repository.dart';
 import '../../../core/errors/app_exceptions.dart';
+import '../../../core/feature_gate/feature_gate_service.dart';
+import '../../../core/feature_gate/feature_key.dart';
 import '../../../core/network/connectivity_service.dart';
 import '../../../core/utils/id_generator.dart';
 import '../../personal_finance/personal_finance.dart';
@@ -9,11 +11,13 @@ class ExpenseService {
   final ExpenseRepository repository;
   final PersonalFinanceService? personalFinanceService;
   final ConnectivityService? connectivityService;
+  final FeatureGateService? featureGate;
 
   ExpenseService(
     this.repository, [
     this.personalFinanceService,
     this.connectivityService,
+    this.featureGate,
   ]);
 
   Future<Expense> createExpense({
@@ -22,6 +26,12 @@ class ExpenseService {
     required double amount,
     String? note,
   }) async {
+    if (featureGate != null) {
+      await featureGate!.requireWritable();
+      if (isPersonal) {
+        await featureGate!.requireFeature(FeatureKey.personalFinance);
+      }
+    }
     final trimmedCategory = category.trim();
 
     if (trimmedCategory.isEmpty) {

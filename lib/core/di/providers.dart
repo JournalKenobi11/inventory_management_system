@@ -39,15 +39,57 @@ final apiClientProvider = Provider<ApiClient>((ref) {
   final storage = ref.watch(secureStorageProvider);
   final gate = ref.watch(featureGateServiceProvider);
 
+  Future<void> markReplaced() async {
+    await storage.delete('auth_access_token');
+    await storage.delete('auth_refresh_token');
+    await storage.write('auth_device_replaced', 'true');
+    gate.markDeviceReplaced(true);
+  }
+
+  final refreshHelperClient = ApiClient(
+    getAccessToken: () async => null,
+    getDeviceId: () => storage.read('auth_device_id'),
+    getDeviceSecret: () => storage.read('auth_device_secret'),
+    onDeviceSessionReplaced: markReplaced,
+  );
+
   return ApiClient(
     getAccessToken: () => storage.read('auth_access_token'),
     getDeviceId: () => storage.read('auth_device_id'),
     getDeviceSecret: () => storage.read('auth_device_secret'),
-    onDeviceSessionReplaced: () async {
-      await storage.delete('auth_access_token');
-      await storage.delete('auth_refresh_token');
-      await storage.write('auth_device_replaced', 'true');
-      gate.markDeviceReplaced(true);
+    onDeviceSessionReplaced: markReplaced,
+    onRefreshToken: () async {
+      final refreshToken = await storage.read('auth_refresh_token');
+      final deviceId = await storage.read('auth_device_id');
+      if (refreshToken == null ||
+          refreshToken.isEmpty ||
+          deviceId == null ||
+          deviceId.isEmpty) {
+        return null;
+      }
+      final res = await refreshHelperClient.post(
+        '/auth/refresh',
+        authenticated: false,
+        body: {
+          'refresh_token': refreshToken,
+          'device_id': deviceId,
+        },
+      );
+      final newAccess = res['access_token'] as String?;
+      final newRefresh = res['refresh_token'] as String?;
+      final newEntitlement = res['entitlement_token'] as String?;
+      if (newAccess != null && newAccess.isNotEmpty) {
+        await storage.write('auth_access_token', newAccess);
+      }
+      if (newRefresh != null && newRefresh.isNotEmpty) {
+        await storage.write('auth_refresh_token', newRefresh);
+      }
+      if (newEntitlement != null && newEntitlement.isNotEmpty) {
+        await gate.saveEntitlementToken(newEntitlement);
+      }
+      await storage.delete('auth_device_replaced');
+      gate.markDeviceReplaced(false);
+      return newAccess;
     },
   );
 });

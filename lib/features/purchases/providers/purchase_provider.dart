@@ -38,6 +38,7 @@ final purchaseServiceProvider = Provider<PurchaseService>((ref) {
       );
       syncService.scheduleDebouncedSync();
     },
+    ref.watch(featureGateServiceProvider),
   );
 });
 

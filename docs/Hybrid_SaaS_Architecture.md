@@ -139,7 +139,7 @@ sequenceDiagram
 Since v1 is single-user (owner-only), keep the model clean and extensible for v2 roles:
 - **`users`**: `id (UUID PK)`, `email (UNIQUE)`, `phone`, `password_hash` (Argon2id), `display_name`, `is_active`, `created_at`, `deleted_at`.
 - **`shops`**: `id (UUID PK)`, `owner_user_id (FK -> users.id)`, `business_name`, `owner_name`, `phone`, `address`, `services`, `upi_id`, `active_device_id (UUID NULL)`, `sync_epoch (INT DEFAULT 1)`, `created_at`, `updated_at`.
-- **`devices`**: `id (UUID PK)`, `user_id (FK)`, `shop_id (FK)`, `device_uuid (UNIQUE per shop)`, `device_name`, `platform`, `device_secret_hash`, `last_seen_at`, `revoked_at`, `created_at`.
+- **`devices`**: `id (UUID PK)`, `user_id (FK)`, `shop_id (FK)`, `device_uuid (UNIQUE per shop)`, `device_name`, `platform`, `device_secret_encrypted` (AES-256-GCM at rest with `SERVER_MASTER_KEY`, enabling HMAC-SHA256 verification), `last_seen_at`, `revoked_at`, `created_at`.
 - **`refresh_tokens`**: `id (UUID PK)`, `user_id (FK)`, `device_id (FK)`, `token_hash (UNIQUE)`, `expires_at`, `is_revoked`, `created_at`.
 
 ### 5.2 24-Hour Offline Login Grace Period (Expiry UX & Anti-Rollback)

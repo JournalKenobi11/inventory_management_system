@@ -1,7 +1,11 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
 
-import '../../export/export.dart';
+import '../../sync/sync.dart';
 import '../providers/auth_provider.dart';
 
 class StrandedOutboxRecoveryScreen extends ConsumerStatefulWidget {
@@ -29,12 +33,16 @@ class _StrandedOutboxRecoveryScreenState
       _statusMessage = null;
     });
     try {
-      final summary =
-          await ref.read(backupServiceProvider).createBackup();
+      final json =
+          await ref.read(syncRepositoryProvider).exportUnsyncedOutboxJson();
+      final dir = await getApplicationDocumentsDirectory();
+      final ts = DateTime.now().toUtc().millisecondsSinceEpoch;
+      final file = File(p.join(dir.path, 'unsynced_outbox_$ts.json'));
+      await file.writeAsString(json);
       if (mounted) {
         setState(() {
           _exported = true;
-          _statusMessage = 'Exported backup to ${summary.filePath}';
+          _statusMessage = 'Exported unsynced outbox to ${file.path}';
         });
       }
     } catch (e) {

@@ -14,6 +14,7 @@ final shopSettingsRepositoryProvider = Provider<ShopSettingsRepository>((ref) {
 final shopSettingsServiceProvider = Provider<ShopSettingsService>((ref) {
   return ShopSettingsService(
     ref.read(shopSettingsRepositoryProvider),
+    ref.watch(featureGateServiceProvider),
   );
 });
 

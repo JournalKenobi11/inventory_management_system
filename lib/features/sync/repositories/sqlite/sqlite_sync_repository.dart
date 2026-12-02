@@ -376,4 +376,17 @@ class SqliteSyncRepository implements SyncRepository {
       await _setState(_lastPulledSeqKey, '0');
     });
   }
+
+  @override
+  Future<String> exportUnsyncedOutboxJson() async {
+    final pending = await getPendingMutations(limit: 10000);
+    final payload = {
+      'app': 'inventory_management_system',
+      'exportType': 'stranded_outbox',
+      'exportDate': AppDateUtils.nowIso(),
+      'count': pending.length,
+      'mutations': pending.map((m) => m.toPushJson()).toList(),
+    };
+    return const JsonEncoder.withIndent('  ').convert(payload);
+  }
 }

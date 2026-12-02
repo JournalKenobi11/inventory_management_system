@@ -48,6 +48,7 @@ final salaryServiceProvider = Provider<SalaryService>((ref) {
     ref.read(salaryPaymentRepositoryProvider),
     ref.read(attendanceRepositoryProvider),
     ref.read(remoteDeleteGatewayProvider),
+    ref.watch(featureGateServiceProvider),
   );
 });
 
@@ -57,6 +58,7 @@ final attendanceServiceProvider = Provider<AttendanceService>((ref) {
     ref.read(attendanceRepositoryProvider),
     config: ref.watch(attendanceConfigProvider),
     remoteDeleteGateway: ref.read(remoteDeleteGatewayProvider),
+    featureGate: ref.watch(featureGateServiceProvider),
   );
 });
 

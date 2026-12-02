@@ -109,6 +109,10 @@ void main() {
       final outbox = await shopDb.select(shopDb.syncOutbox).get();
       expect(outbox.any((r) => r.entityType == 'customer' && r.entityId == 'cust-1'), isTrue);
       expect(outbox.any((r) => r.entityType == 'part' && r.entityId == 'part-1'), isTrue);
+
+      // Online-only Personal Finance rows must be cleared from local synced shop DB
+      expect(await shopDb.select(shopDb.personalFinanceTransactions).get(), isEmpty);
+      expect(await shopDb.select(shopDb.personalFinanceAccounts).get(), isEmpty);
     } finally {
       await shopDb.close();
     }

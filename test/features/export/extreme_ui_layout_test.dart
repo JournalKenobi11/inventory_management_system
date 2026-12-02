@@ -1,8 +1,15 @@
+import 'dart:convert';
+
+import 'package:cryptography/cryptography.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:drift/native.dart';
 import 'package:inventory_management_system/core/di/providers.dart';
+import 'package:inventory_management_system/core/feature_gate/entitlement_token.dart';
+import 'package:inventory_management_system/core/feature_gate/feature_gate_service.dart';
+import 'package:inventory_management_system/core/feature_gate/feature_key.dart';
+import 'package:inventory_management_system/core/network/secure_storage_service.dart';
 import 'package:inventory_management_system/database/app_database.dart' hide Customer;
 import 'package:inventory_management_system/features/dashboard/dashboard.dart';
 import 'package:inventory_management_system/features/customers/customers.dart';
@@ -121,10 +128,38 @@ void main() {
       tester.view.resetDevicePixelRatio();
     });
 
+    final ed25519 = Ed25519();
+    final kp = await ed25519.newKeyPair();
+    final pub = base64Encode((await kp.extractPublicKey()).bytes);
+    final storage = InMemorySecureStorageService();
+    final now = DateTime.now().toUtc();
+    final token = await EntitlementTokenVerifier().signForTesting(
+      header: const EntitlementHeader(alg: 'EdDSA', typ: 'JWT', kid: 'kid-t'),
+      payload: EntitlementTokenPayload(
+        sub: 'u1',
+        shopId: 's1',
+        deviceId: 'd1',
+        tier: SubscriptionTier.pro,
+        status: 'active',
+        features: {FeatureKey.reportsAdvanced},
+        maxParts: -1,
+        maxActiveDevices: 1,
+        verifiedAt: now,
+        offlineGraceUntil: now.add(const Duration(hours: 24)),
+      ),
+      keyPair: kp,
+    );
+    final gate = FeatureGateService(
+      storage: storage,
+      publicKeysByKid: {'kid-t': pub},
+    );
+    await gate.saveEntitlementToken(token);
+
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
           appDatabaseProvider.overrideWithValue(db),
+          featureGateServiceProvider.overrideWithValue(gate),
         ],
         child: const MaterialApp(
           home: Scaffold(body: ReportsScreen()),

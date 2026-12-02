@@ -41,6 +41,8 @@ class SqliteBackupRepository implements BackupRepository {
         .get();
     final stockMovementRows =
         await database.select(database.stockMovements).get();
+    final shopSettingsRows =
+        await database.select(database.shopSettingsTable).get();
 
     return {
       'customers': customersRows
@@ -202,6 +204,19 @@ class SqliteBackupRepository implements BackupRepository {
               'referenceId': sm.referenceId,
               'notes': sm.notes,
               'createdDate': sm.createdDate,
+            },
+          )
+          .toList(),
+      'shopSettings': shopSettingsRows
+          .map(
+            (s) => {
+              'id': s.id,
+              'businessName': s.businessName,
+              'ownerName': s.ownerName,
+              'phone': s.phone,
+              'address': s.address,
+              'services': s.services,
+              'upiId': s.upiId,
             },
           )
           .toList(),
@@ -511,6 +526,27 @@ class SqliteBackupRepository implements BackupRepository {
                 createdDate: sm['createdDate'] as String,
               ),
             );
+      }
+
+      // 15. Restore shop settings if included in backup
+      final rawShopSettings = tablesData['shopSettings'] ?? [];
+      if (rawShopSettings.isNotEmpty) {
+        await database.delete(database.shopSettingsTable).go();
+        for (final ss in rawShopSettings) {
+          await database
+              .into(database.shopSettingsTable)
+              .insert(
+                ShopSettingsTableCompanion.insert(
+                  id: ss['id'] as String,
+                  businessName: ss['businessName'] as String,
+                  ownerName: Value(ss['ownerName'] as String?),
+                  phone: ss['phone'] as String,
+                  address: ss['address'] as String,
+                  services: ss['services'] as String,
+                  upiId: Value(ss['upiId'] as String?),
+                ),
+              );
+        }
       }
     });
   }

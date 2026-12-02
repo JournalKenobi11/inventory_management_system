@@ -167,6 +167,10 @@ class LegacyMigrationService {
 
       final nowIso = DateTime.now().toUtc().toIso8601String();
       await shopDb.transaction(() async {
+        // Clear online-only Personal Finance rows from the synced shop DB
+        await shopDb.delete(shopDb.personalFinanceTransactions).go();
+        await shopDb.delete(shopDb.personalFinanceAccounts).go();
+
         for (final entry in orderedTables.entries) {
           final rows = tables[entry.key] ?? const [];
           for (final row in rows) {

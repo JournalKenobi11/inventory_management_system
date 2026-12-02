@@ -1,4 +1,5 @@
 import '../../../core/errors/app_exceptions.dart';
+import '../../../core/feature_gate/feature_gate_service.dart';
 import '../../../core/network/remote_delete_gateway.dart';
 import '../../../core/utils/date_utils.dart';
 import '../../../core/utils/id_generator.dart';
@@ -9,11 +10,13 @@ class CustomerService {
   final CustomerRepository repository;
   final Future<bool> Function(String customerId)? hasBillingHistory;
   final RemoteDeleteGateway? remoteDeleteGateway;
+  final FeatureGateService? featureGate;
 
   CustomerService(
     this.repository, {
     this.hasBillingHistory,
     this.remoteDeleteGateway,
+    this.featureGate,
   });
 
   Future<Customer> createCustomer({
@@ -21,6 +24,9 @@ class CustomerService {
     required String mobile,
     String? vehicleName,
   }) async {
+    if (featureGate != null) {
+      await featureGate!.requireWritable();
+    }
     final cleanName = name.trim();
     final cleanMobile = mobile.trim();
     final cleanVehicle = vehicleName?.trim();
@@ -59,6 +65,9 @@ class CustomerService {
   }
 
   Future<void> updateCustomer(Customer customer) async {
+    if (featureGate != null) {
+      await featureGate!.requireWritable();
+    }
     final cleanName = customer.name.trim();
     final cleanMobile = customer.mobile.trim();
 
@@ -80,6 +89,9 @@ class CustomerService {
   }
 
   Future<void> deleteCustomer(String id) async {
+    if (featureGate != null) {
+      await featureGate!.requireWritable();
+    }
     if (hasBillingHistory != null && await hasBillingHistory!(id)) {
       throw ValidationException(
         'Customer cannot be deleted because service/billing history exists.',

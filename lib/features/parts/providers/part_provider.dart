@@ -26,6 +26,7 @@ final partServiceProvider = Provider<PartService>((ref) {
   return PartService(
     ref.read(partRepositoryProvider),
     ref.read(stockMovementRepositoryProvider),
+    ref.watch(featureGateServiceProvider),
   );
 });
 

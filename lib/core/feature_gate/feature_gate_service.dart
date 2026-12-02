@@ -11,6 +11,8 @@ class GateEvaluation {
   final bool isGraceExpired;
   final bool isClockRollbackDetected;
   final bool isDeviceReplaced;
+  final bool isSubscriptionExpired;
+  final bool isShopMismatch;
 
   const GateEvaluation({
     this.payload,
@@ -18,6 +20,8 @@ class GateEvaluation {
     required this.isGraceExpired,
     required this.isClockRollbackDetected,
     required this.isDeviceReplaced,
+    this.isSubscriptionExpired = false,
+    this.isShopMismatch = false,
   });
 
   bool get isReadOnly =>
@@ -25,9 +29,16 @@ class GateEvaluation {
       isGraceExpired ||
       isClockRollbackDetected ||
       isDeviceReplaced ||
+      isShopMismatch ||
       payload == null;
 
-  SubscriptionTier get tier => payload?.tier ?? SubscriptionTier.free;
+  bool get isSubscriptionActive =>
+      payload != null &&
+      payload!.status == 'active' &&
+      !isSubscriptionExpired;
+
+  SubscriptionTier get tier =>
+      isSubscriptionActive ? payload!.tier : SubscriptionTier.free;
 }
 
 class FeatureGateService {
@@ -49,7 +60,11 @@ class FeatureGateService {
     DateTime Function()? nowProvider,
   })  : _nowProvider = nowProvider ?? (() => DateTime.now().toUtc()),
         clockGuard = clockGuard ?? ClockGuard(storage, nowProvider: nowProvider),
-        verifier = verifier ?? EntitlementTokenVerifier();
+        verifier = verifier ?? EntitlementTokenVerifier() {
+    if (publicKeysByKid == ApiConfig.defaultPublicKeysBase64) {
+      ApiConfig.assertProductionSafe(publicKeys: publicKeysByKid);
+    }
+  }
 
   void markDeviceReplaced(bool replaced) {
     _isDeviceReplaced = replaced;
@@ -64,7 +79,10 @@ class FeatureGateService {
     await storage.delete(entitlementTokenStorageKey);
   }
 
-  Future<GateEvaluation> evaluate({String? expectedDeviceId}) async {
+  Future<GateEvaluation> evaluate({
+    String? expectedDeviceId,
+    String? expectedShopId,
+  }) async {
     if (_isDeviceReplaced) {
       return const GateEvaluation(
         isValidSignature: false,
@@ -100,8 +118,14 @@ class FeatureGateService {
       );
     }
 
+    final shopMismatch = expectedShopId != null &&
+        expectedShopId.isNotEmpty &&
+        payload.shopId != expectedShopId;
+
     final now = _nowProvider().toUtc();
     final graceExpired = now.isAfter(payload.offlineGraceUntil);
+    final subExpired =
+        payload.subExpiresAt != null && now.isAfter(payload.subExpiresAt!);
 
     return GateEvaluation(
       payload: payload,
@@ -109,29 +133,94 @@ class FeatureGateService {
       isGraceExpired: graceExpired,
       isClockRollbackDetected: !clockOk,
       isDeviceReplaced: false,
+      isSubscriptionExpired: subExpired,
+      isShopMismatch: shopMismatch,
     );
   }
 
-  Future<bool> isUnlocked(FeatureKey key, {String? expectedDeviceId}) async {
-    final eval = await evaluate(expectedDeviceId: expectedDeviceId);
+  Future<bool> isUnlocked(
+    FeatureKey key, {
+    String? expectedDeviceId,
+    String? expectedShopId,
+  }) async {
+    final eval = await evaluate(
+      expectedDeviceId: expectedDeviceId,
+      expectedShopId: expectedShopId,
+    );
     if (eval.isReadOnly) return false;
+    if (!eval.isSubscriptionActive) {
+      return FeatureMatrix.freeDefaults.contains(key);
+    }
     return eval.payload!.features.contains(key);
   }
 
-  Future<void> requireWritable({String? expectedDeviceId}) async {
-    final eval = await evaluate(expectedDeviceId: expectedDeviceId);
+  Future<void> requireWritable({
+    String? expectedDeviceId,
+    String? expectedShopId,
+  }) async {
+    final eval = await evaluate(
+      expectedDeviceId: expectedDeviceId,
+      expectedShopId: expectedShopId,
+    );
     if (eval.isDeviceReplaced) {
       throw DeviceSessionReplacedException();
     }
-    if (eval.isClockRollbackDetected || eval.isGraceExpired || eval.isReadOnly) {
+    if (eval.isClockRollbackDetected ||
+        eval.isGraceExpired ||
+        eval.isShopMismatch ||
+        eval.isReadOnly) {
       throw OfflineGraceExpiredException();
     }
   }
 
-  Future<void> requireFeature(FeatureKey key, {String? expectedDeviceId}) async {
-    await requireWritable(expectedDeviceId: expectedDeviceId);
-    final unlocked = await isUnlocked(key, expectedDeviceId: expectedDeviceId);
+  Future<void> requireFeature(
+    FeatureKey key, {
+    String? expectedDeviceId,
+    String? expectedShopId,
+  }) async {
+    await requireWritable(
+      expectedDeviceId: expectedDeviceId,
+      expectedShopId: expectedShopId,
+    );
+    final unlocked = await isUnlocked(
+      key,
+      expectedDeviceId: expectedDeviceId,
+      expectedShopId: expectedShopId,
+    );
     if (!unlocked) {
+      throw FeatureGatedException(
+        'This feature (${key.wireKey}) requires an active Pro subscription.',
+      );
+    }
+  }
+
+  /// Checks whether the signed entitlement grants [key] for read-only viewing
+  /// (ignores 24h write-grace expiry so Pro users can still view reports in
+  /// read-only mode, while Free/Revoked/Invalid tokens fail closed).
+  Future<void> requirePlanFeatureForRead(
+    FeatureKey key, {
+    String? expectedDeviceId,
+    String? expectedShopId,
+  }) async {
+    final eval = await evaluate(
+      expectedDeviceId: expectedDeviceId,
+      expectedShopId: expectedShopId,
+    );
+    if (eval.isDeviceReplaced) {
+      throw DeviceSessionReplacedException();
+    }
+    if (!eval.isValidSignature ||
+        eval.isClockRollbackDetected ||
+        eval.isShopMismatch ||
+        eval.payload == null) {
+      throw FeatureGatedException(
+        'Sign in and verify online to access ${key.wireKey}.',
+      );
+    }
+    final allowed = eval.isSubscriptionActive
+        ? eval.payload!.features.contains(key)
+        : FeatureMatrix.freeDefaults.contains(key);
+    if (!allowed) {
       throw FeatureGatedException(
         'This feature (${key.wireKey}) requires an active Pro subscription.',
       );
