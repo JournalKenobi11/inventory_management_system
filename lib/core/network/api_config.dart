@@ -5,7 +5,7 @@ class ApiConfig {
 
   static const String baseUrl = String.fromEnvironment(
     'API_BASE_URL',
-    defaultValue: 'http://10.0.2.2:8000/api/v1',
+    defaultValue: 'https://api.vadhvanportlogistics.in/api/v1',
   );
 
   static const Duration connectTimeout = Duration(seconds: 15);
@@ -17,7 +17,7 @@ class ApiConfig {
   /// Default Ed25519 public keys keyed by `kid` for offline entitlement verification.
   /// Replace / extend via secure server key-set updates or build-time config.
   static const Map<String, String> defaultPublicKeysBase64 = {
-    'ent-key-2026-12': _placeholderKey,
+    'ent-key-2026-12': '+8I213WAm7cCePxEkRXgNKvCdDUN9YhSZBOKQwXnIvI=',
   };
 
   /// Fails fast in release builds if cleartext HTTP or placeholder keys are configured.

@@ -1,8 +1,28 @@
+import java.util.Base64
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
 }
+
+val dartDefineAppName: String? = (project.findProperty("dart-defines") as String?)
+    ?.split(",")
+    ?.mapNotNull { encoded ->
+        runCatching {
+            String(Base64.getDecoder().decode(encoded), Charsets.UTF_8)
+        }.getOrNull()
+    }
+    ?.firstOrNull { it.startsWith("APP_NAME=") }
+    ?.substringAfter("APP_NAME=")
+    ?.trim()
+    ?.takeIf { it.isNotEmpty() }
+
+val configuredAppName: String = (project.findProperty("APP_NAME") as String?)
+    ?.trim()
+    ?.takeIf { it.isNotEmpty() }
+    ?: dartDefineAppName
+    ?: "Inventory Management System"
 
 android {
     namespace = "com.example.inventory_management_system"
@@ -23,6 +43,7 @@ android {
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        manifestPlaceholders["appName"] = configuredAppName
     }
 
     buildTypes {

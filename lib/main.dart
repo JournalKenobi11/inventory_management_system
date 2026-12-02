@@ -23,7 +23,10 @@ class InventoryManagementApp extends ConsumerWidget {
     final authAsync = ref.watch(authStateProvider);
 
     return MaterialApp(
-      title: 'Garage & Inventory Management',
+      title: const String.fromEnvironment(
+        'APP_NAME',
+        defaultValue: 'Inventory Management System',
+      ),
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         useMaterial3: true,

@@ -5,8 +5,17 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:inventory_management_system/core/network/api_client.dart';
+import 'package:inventory_management_system/core/network/api_config.dart';
 
 void main() {
+  test('ApiConfig defaults are HTTPS and contain a 32-byte Ed25519 key', () {
+    expect(ApiConfig.baseUrl.startsWith('https://'), isTrue);
+    final pubKey = ApiConfig.defaultPublicKeysBase64['ent-key-2026-12'];
+    expect(pubKey, isNotNull);
+    expect(base64Decode(pubKey!).length, equals(32));
+    ApiConfig.assertProductionSafe();
+  });
+
   test('ApiClient signs path including query parameters with HMAC-SHA256', () async {
     String? capturedSig;
     String? capturedTs;
