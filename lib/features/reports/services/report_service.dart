@@ -199,7 +199,9 @@ class ReportService {
     for (final inv in inRangeInvoices) {
       final service = serviceById[inv.serviceId];
       if (service != null) {
-        labourRevenue += service.labourCharge;
+        labourRevenue += (service.labourCharge - service.outsourcedChargeTotal)
+            .clamp(0.0, double.infinity);
+        cogs += service.outsourcedCost;
         final serviceParts =
             await billingService.getServiceParts(service.id);
         for (final sp in serviceParts) {

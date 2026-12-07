@@ -105,7 +105,18 @@ class _ShopSetupScreenState extends ConsumerState<ShopSetupScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Shop Setup')),
+      appBar: AppBar(
+        title: const Text('Shop Setup'),
+        actions: [
+          TextButton.icon(
+            onPressed: _isSaving
+                ? null
+                : () => ref.read(authStateProvider.notifier).logout(),
+            icon: const Icon(Icons.logout_rounded, size: 18),
+            label: const Text('Sign Out'),
+          ),
+        ],
+      ),
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 480),

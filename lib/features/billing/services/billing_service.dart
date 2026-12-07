@@ -207,6 +207,11 @@ class BillingService {
             'Labour service charge cannot be negative.',
           );
         }
+        if (entry.cost < 0) {
+          throw ValidationException(
+            'Outsourced work cost cannot be negative.',
+          );
+        }
       }
     }
 
@@ -455,6 +460,11 @@ class BillingService {
         if (entry.charge < 0) {
           throw ValidationException(
             'Labour service charge cannot be negative.',
+          );
+        }
+        if (entry.cost < 0) {
+          throw ValidationException(
+            'Outsourced work cost cannot be negative.',
           );
         }
       }

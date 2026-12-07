@@ -6,10 +6,10 @@ abstract class AuthRepository {
     required String phone,
     required String password,
     required String displayName,
+    String? businessName,
     required String deviceId,
     required String deviceName,
     required String platform,
-    required String deviceSecret,
   });
 
   Future<AuthLoginResult> login({
@@ -18,13 +18,13 @@ abstract class AuthRepository {
     required String deviceId,
     required String deviceName,
     required String platform,
-    required String deviceSecret,
     bool forceTakeover = false,
   });
 
   Future<AuthRefreshResult> refresh({
     required String refreshToken,
     required String deviceId,
+    Duration? timeout,
   });
 
   Future<void> logout({required String refreshToken});

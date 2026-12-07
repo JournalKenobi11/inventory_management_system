@@ -9,15 +9,15 @@ import '../services/expense_service.dart';
 
 final expenseRepositoryProvider = Provider<ExpenseRepository>((ref) {
   return SqliteExpenseRepository(
-    ref.read(appDatabaseProvider),
+    ref.watch(appDatabaseProvider),
   );
 });
 
 final expenseServiceProvider = Provider<ExpenseService>((ref) {
   return ExpenseService(
-    ref.read(expenseRepositoryProvider),
-    ref.read(personalFinanceServiceProvider),
-    ref.read(connectivityServiceProvider),
+    ref.watch(expenseRepositoryProvider),
+    ref.watch(personalFinanceServiceProvider),
+    ref.watch(connectivityServiceProvider),
     ref.watch(featureGateServiceProvider),
   );
 });
@@ -32,7 +32,7 @@ class ExpensesNotifier extends AsyncNotifier<List<Expense>> {
 
   @override
   Future<List<Expense>> build() {
-    return service.getAllExpenses();
+    return ref.watch(expenseServiceProvider).getAllExpenses();
   }
 
   Future<void> loadExpenses() async {

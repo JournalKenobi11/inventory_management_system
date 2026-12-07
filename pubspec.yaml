@@ -52,6 +52,7 @@ dependencies:
   cryptography: ^2.7.0
   crypto: ^3.0.6
   device_info_plus: ^13.3.0
+  file_picker: ^13.4.1
 
 dev_dependencies:
   flutter_test:

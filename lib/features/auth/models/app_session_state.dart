@@ -38,13 +38,3 @@ final class SessionReadOnlyGraceExpired extends AppSessionState {
     this.clockTampered = false,
   });
 }
-
-final class SessionStrandedOutboxLocked extends AppSessionState {
-  final AppUser? user;
-  final int unsyncedCount;
-
-  const SessionStrandedOutboxLocked({
-    this.user,
-    required this.unsyncedCount,
-  });
-}

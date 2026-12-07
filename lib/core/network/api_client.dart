@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:crypto/crypto.dart';
 import 'package:http/http.dart' as http;
 
 import '../errors/app_exceptions.dart';
@@ -16,16 +15,16 @@ class ApiClient {
   final String baseUrl;
   final Future<String?> Function() getAccessToken;
   final Future<String?> Function() getDeviceId;
-  final Future<String?> Function() getDeviceSecret;
   final TokenRefreshCallback? onRefreshToken;
   final DeviceReplacedCallback? onDeviceSessionReplaced;
+
+  Future<String?>? _inFlightRefresh;
 
   ApiClient({
     http.Client? httpClient,
     this.baseUrl = ApiConfig.baseUrl,
     required this.getAccessToken,
     required this.getDeviceId,
-    required this.getDeviceSecret,
     this.onRefreshToken,
     this.onDeviceSessionReplaced,
   }) : _httpClient = httpClient ?? http.Client();
@@ -47,12 +46,14 @@ class ApiClient {
     String path, {
     Map<String, dynamic>? body,
     bool authenticated = true,
+    Duration? timeout,
   }) {
     return _send(
       'POST',
       path,
       body: body,
       authenticated: authenticated,
+      timeout: timeout,
     );
   }
 
@@ -87,6 +88,7 @@ class ApiClient {
     Map<String, dynamic>? body,
     bool authenticated = true,
     bool isRetryAfterRefresh = false,
+    Duration? timeout,
   }) async {
     ApiConfig.assertProductionSafe(configuredBaseUrl: baseUrl);
 
@@ -116,18 +118,7 @@ class ApiClient {
       headers['X-Device-Id'] = deviceId;
     }
 
-    final deviceSecret = await getDeviceSecret();
-    if (deviceSecret != null && deviceSecret.isNotEmpty) {
-      final timestamp =
-          (DateTime.now().toUtc().millisecondsSinceEpoch ~/ 1000).toString();
-      final signedPath = uri.hasQuery ? '${uri.path}?${uri.query}' : uri.path;
-      final signaturePayload = '$method$signedPath$timestamp$encodedBody';
-      final hmac = Hmac(sha256, utf8.encode(deviceSecret));
-      final digest = hmac.convert(utf8.encode(signaturePayload));
-      headers['X-Request-Timestamp'] = timestamp;
-      headers['X-Request-Signature'] = digest.toString();
-    }
-
+    final effectiveTimeout = timeout ?? ApiConfig.receiveTimeout;
     late http.Response response;
     try {
       final request = http.Request(method, uri);
@@ -136,10 +127,11 @@ class ApiClient {
         request.body = encodedBody;
       }
 
-      final streamed = await _httpClient
-          .send(request)
-          .timeout(ApiConfig.receiveTimeout);
-      response = await http.Response.fromStream(streamed);
+      response = await (() async {
+        final streamed = await _httpClient.send(request);
+        return http.Response.fromStream(streamed);
+      })()
+          .timeout(effectiveTimeout);
     } on SocketException {
       throw NetworkRequiredException('Unable to reach server. Check internet connection.');
     } on TimeoutException {
@@ -171,7 +163,7 @@ class ApiClient {
           !isRetryAfterRefresh &&
           onRefreshToken != null &&
           errorCode != 'INVALID_CREDENTIALS') {
-        final newToken = await onRefreshToken!();
+        final newToken = await _coalescedRefresh();
         if (newToken != null && newToken.isNotEmpty) {
           return _send(
             method,
@@ -180,6 +172,7 @@ class ApiClient {
             body: body,
             authenticated: authenticated,
             isRetryAfterRefresh: true,
+            timeout: timeout,
           );
         }
       }
@@ -201,6 +194,17 @@ class ApiClient {
       statusCode: response.statusCode,
       details: decoded,
     );
+  }
+
+  Future<String?> _coalescedRefresh() {
+    final existing = _inFlightRefresh;
+    if (existing != null) return existing;
+
+    final future = onRefreshToken!().whenComplete(() {
+      _inFlightRefresh = null;
+    });
+    _inFlightRefresh = future;
+    return future;
   }
 
   Map<String, dynamic>? _tryDecodeJson(String raw) {

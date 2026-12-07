@@ -155,21 +155,7 @@ class SqliteSyncRepository implements SyncRepository {
       }
 
       for (final p in changes['parts'] ?? const []) {
-        await database.into(database.parts).insertOnConflictUpdate(
-              PartsCompanion.insert(
-                id: p['id'] as String,
-                partNumber: p['partNumber'] as String,
-                partName: p['partName'] as String,
-                category: Value(p['category'] as String?),
-                purchasePrice: (p['purchasePrice'] as num).toDouble(),
-                sellingPrice: (p['sellingPrice'] as num).toDouble(),
-                currentStock: Value((p['currentStock'] as num?)?.toInt() ?? 0),
-                lowStockThreshold:
-                    Value((p['lowStockThreshold'] as num?)?.toInt() ?? 5),
-                updatedAt: Value(p['updatedAt'] as String? ?? ''),
-                isDeleted: Value(p['isDeleted'] as bool? ?? false),
-              ),
-            );
+        await _upsertPartRemappingUnique(p);
         applied++;
       }
 
@@ -230,19 +216,7 @@ class SqliteSyncRepository implements SyncRepository {
       }
 
       for (final inv in changes['invoices'] ?? const []) {
-        await database.into(database.invoices).insertOnConflictUpdate(
-              InvoicesCompanion.insert(
-                id: inv['id'] as String,
-                invoiceNumber: (inv['invoiceNumber'] as num).toInt(),
-                serviceId: inv['serviceId'] as String,
-                totalAmount: (inv['totalAmount'] as num).toDouble(),
-                createdDate: inv['createdDate'] as String,
-                advanceAmount:
-                    Value((inv['advanceAmount'] as num?)?.toDouble() ?? 0.0),
-                updatedAt: Value(inv['updatedAt'] as String? ?? ''),
-                isDeleted: Value(inv['isDeleted'] as bool? ?? false),
-              ),
-            );
+        await _upsertInvoiceRemappingUnique(inv);
         applied++;
       }
 
@@ -351,9 +325,175 @@ class SqliteSyncRepository implements SyncRepository {
             );
         applied++;
       }
+
+      for (final acc in changes['personalFinanceAccounts'] ?? const []) {
+        await database
+            .into(database.personalFinanceAccounts)
+            .insertOnConflictUpdate(
+              PersonalFinanceAccountsCompanion.insert(
+                id: acc['id'] as String,
+                name: acc['name'] as String,
+                openingBalance: Value(
+                  (acc['openingBalance'] as num?)?.toDouble() ?? 0.0,
+                ),
+                createdDate: acc['createdDate'] as String,
+              ),
+            );
+        applied++;
+      }
+
+      for (final tx in changes['personalFinanceTransactions'] ?? const []) {
+        await database
+            .into(database.personalFinanceTransactions)
+            .insertOnConflictUpdate(
+              PersonalFinanceTransactionsCompanion.insert(
+                id: tx['id'] as String,
+                accountId: tx['accountId'] as String,
+                type: tx['type'] as String,
+                amount: (tx['amount'] as num).toDouble(),
+                category: tx['category'] as String,
+                payee: Value(tx['payee'] as String?),
+                note: Value(tx['note'] as String?),
+                transactionDate: tx['transactionDate'] as String,
+              ),
+            );
+        applied++;
+      }
     });
 
     return applied;
+  }
+
+  Future<void> _upsertPartRemappingUnique(Map<String, dynamic> p) async {
+    final incomingId = p['id'] as String;
+    final partNumber = (p['partNumber'] as String).trim().toLowerCase();
+    final partName = (p['partName'] as String).trim().toLowerCase();
+    final rawCategory = (p['category'] as String?)?.trim().toLowerCase();
+    final category =
+        (rawCategory == null || rawCategory.isEmpty) ? null : rawCategory;
+
+    final existingByNumber = await (database.select(database.parts)
+          ..where((t) => t.partNumber.lower().equals(partNumber)))
+        .get();
+
+    final conflicting =
+        existingByNumber.where((e) => e.id != incomingId).toList();
+
+    if (conflicting.isNotEmpty) {
+      for (final oldRow in conflicting) {
+        await (database.update(database.parts)
+              ..where((t) => t.id.equals(oldRow.id)))
+            .write(
+          PartsCompanion(
+            partNumber: Value('__remap_${oldRow.id}_$partNumber'),
+          ),
+        );
+      }
+
+      await database.into(database.parts).insertOnConflictUpdate(
+            PartsCompanion.insert(
+              id: incomingId,
+              partNumber: partNumber,
+              partName: partName,
+              category: Value(category),
+              purchasePrice: (p['purchasePrice'] as num).toDouble(),
+              sellingPrice: (p['sellingPrice'] as num).toDouble(),
+              currentStock: Value((p['currentStock'] as num?)?.toInt() ?? 0),
+              lowStockThreshold:
+                  Value((p['lowStockThreshold'] as num?)?.toInt() ?? 5),
+              updatedAt: Value(p['updatedAt'] as String? ?? ''),
+              isDeleted: Value(p['isDeleted'] as bool? ?? false),
+            ),
+          );
+
+      for (final oldRow in conflicting) {
+        final oldId = oldRow.id;
+        await (database.update(database.purchases)
+              ..where((t) => t.partId.equals(oldId)))
+            .write(PurchasesCompanion(partId: Value(incomingId)));
+        await (database.update(database.serviceParts)
+              ..where((t) => t.partId.equals(oldId)))
+            .write(ServicePartsCompanion(partId: Value(incomingId)));
+        await (database.update(database.stockMovements)
+              ..where((t) => t.partId.equals(oldId)))
+            .write(StockMovementsCompanion(partId: Value(incomingId)));
+
+        await (database.delete(database.parts)
+              ..where((t) => t.id.equals(oldId)))
+            .go();
+      }
+      return;
+    }
+
+    await database.into(database.parts).insertOnConflictUpdate(
+          PartsCompanion.insert(
+            id: incomingId,
+            partNumber: partNumber,
+            partName: partName,
+            category: Value(category),
+            purchasePrice: (p['purchasePrice'] as num).toDouble(),
+            sellingPrice: (p['sellingPrice'] as num).toDouble(),
+            currentStock: Value((p['currentStock'] as num?)?.toInt() ?? 0),
+            lowStockThreshold:
+                Value((p['lowStockThreshold'] as num?)?.toInt() ?? 5),
+            updatedAt: Value(p['updatedAt'] as String? ?? ''),
+            isDeleted: Value(p['isDeleted'] as bool? ?? false),
+          ),
+        );
+  }
+
+  Future<void> _upsertInvoiceRemappingUnique(Map<String, dynamic> inv) async {
+    final incomingId = inv['id'] as String;
+    final invoiceNumber = (inv['invoiceNumber'] as num).toInt();
+
+    final existingByNumber = await (database.select(database.invoices)
+          ..where((t) => t.invoiceNumber.equals(invoiceNumber)))
+        .getSingleOrNull();
+
+    if (existingByNumber != null && existingByNumber.id != incomingId) {
+      final oldId = existingByNumber.id;
+      final tempNumber = -(oldId.hashCode.abs() + 1);
+      await (database.update(database.invoices)
+            ..where((t) => t.id.equals(oldId)))
+          .write(InvoicesCompanion(invoiceNumber: Value(tempNumber)));
+
+      await database.into(database.invoices).insertOnConflictUpdate(
+            InvoicesCompanion.insert(
+              id: incomingId,
+              invoiceNumber: invoiceNumber,
+              serviceId: inv['serviceId'] as String,
+              totalAmount: (inv['totalAmount'] as num).toDouble(),
+              createdDate: inv['createdDate'] as String,
+              advanceAmount:
+                  Value((inv['advanceAmount'] as num?)?.toDouble() ?? 0.0),
+              updatedAt: Value(inv['updatedAt'] as String? ?? ''),
+              isDeleted: Value(inv['isDeleted'] as bool? ?? false),
+            ),
+          );
+
+      await (database.update(database.serviceJobs)
+            ..where((t) => t.invoiceId.equals(oldId)))
+          .write(ServiceJobsCompanion(invoiceId: Value(incomingId)));
+
+      await (database.delete(database.invoices)
+            ..where((t) => t.id.equals(oldId)))
+          .go();
+      return;
+    }
+
+    await database.into(database.invoices).insertOnConflictUpdate(
+          InvoicesCompanion.insert(
+            id: incomingId,
+            invoiceNumber: invoiceNumber,
+            serviceId: inv['serviceId'] as String,
+            totalAmount: (inv['totalAmount'] as num).toDouble(),
+            createdDate: inv['createdDate'] as String,
+            advanceAmount:
+                Value((inv['advanceAmount'] as num?)?.toDouble() ?? 0.0),
+            updatedAt: Value(inv['updatedAt'] as String? ?? ''),
+            isDeleted: Value(inv['isDeleted'] as bool? ?? false),
+          ),
+        );
   }
 
   @override
@@ -371,7 +511,6 @@ class SqliteSyncRepository implements SyncRepository {
       await database.delete(database.customers).go();
       await database.delete(database.employees).go();
       await database.delete(database.counters).go();
-      await database.delete(database.shopSettingsTable).go();
       await database.delete(database.syncOutbox).go();
       await _setState(_lastPulledSeqKey, '0');
     });

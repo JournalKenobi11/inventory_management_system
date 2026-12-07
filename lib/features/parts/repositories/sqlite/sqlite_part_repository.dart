@@ -45,16 +45,16 @@ class SqlitePartRepository implements PartRepository {
 
   @override
   Future<Part?> getByPartNumber(String partNumber) async {
+    final normalized = partNumber.trim().toLowerCase();
     final query = database.select(database.parts)
-      ..where((tbl) => tbl.partNumber.equals(partNumber));
+      ..where((tbl) => tbl.partNumber.lower().equals(normalized));
 
-    final row = await query.getSingleOrNull();
-
-    if (row == null) {
+    final rows = await query.get();
+    if (rows.isEmpty) {
       return null;
     }
 
-    return _toModel(row);
+    return _toModel(rows.first);
   }
 
   @override

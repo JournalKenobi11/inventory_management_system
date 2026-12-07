@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/part.dart';
@@ -150,6 +151,13 @@ class _PartFormScreenState extends ConsumerState<PartFormScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final existingParts = ref.watch(partsProvider).maybeWhen(
+          data: (parts) => parts,
+          orElse: () => const <Part>[],
+        );
+    final categorySuggestions =
+        ref.read(partServiceProvider).getCategorySuggestions(existingParts);
+
     return Scaffold(
       appBar: AppBar(
         title: Text(
@@ -171,6 +179,8 @@ class _PartFormScreenState extends ConsumerState<PartFormScreen> {
                       labelText: 'Part Number',
                       border: OutlineInputBorder(),
                     ),
+                    textCapitalization: TextCapitalization.none,
+                    inputFormatters: [_LowercaseTextFormatter()],
                     textInputAction: TextInputAction.next,
                     validator: (value) {
                       if (value == null || value.trim().isEmpty) {
@@ -186,6 +196,8 @@ class _PartFormScreenState extends ConsumerState<PartFormScreen> {
                       labelText: 'Part Name',
                       border: OutlineInputBorder(),
                     ),
+                    textCapitalization: TextCapitalization.none,
+                    inputFormatters: [_LowercaseTextFormatter()],
                     textInputAction: TextInputAction.next,
                     validator: (value) {
                       if (value == null || value.trim().isEmpty) {
@@ -197,11 +209,49 @@ class _PartFormScreenState extends ConsumerState<PartFormScreen> {
                   const SizedBox(height: 16),
                   TextFormField(
                     controller: _categoryController,
-                    decoration: const InputDecoration(
+                    decoration: InputDecoration(
                       labelText: 'Category',
-                      border: OutlineInputBorder(),
+                      hintText: 'Select below or type a category',
+                      border: const OutlineInputBorder(),
+                      suffixIcon: _categoryController.text.isEmpty
+                          ? null
+                          : IconButton(
+                              icon: const Icon(Icons.clear),
+                              onPressed: () {
+                                _categoryController.clear();
+                                setState(() {});
+                              },
+                            ),
                     ),
+                    textCapitalization: TextCapitalization.none,
+                    inputFormatters: [_LowercaseTextFormatter()],
                     textInputAction: TextInputAction.next,
+                    onChanged: (_) => setState(() {}),
+                  ),
+                  const SizedBox(height: 8),
+                  SizedBox(
+                    height: 40,
+                    child: ListView.separated(
+                      scrollDirection: Axis.horizontal,
+                      itemCount: categorySuggestions.length,
+                      separatorBuilder: (_, _) => const SizedBox(width: 8),
+                      itemBuilder: (context, index) {
+                        final category = categorySuggestions[index];
+                        final isSelected =
+                            _categoryController.text.trim().toLowerCase() ==
+                                category;
+                        return ChoiceChip(
+                          label: Text(category),
+                          selected: isSelected,
+                          onSelected: (selected) {
+                            setState(() {
+                              _categoryController.text =
+                                  selected ? category : '';
+                            });
+                          },
+                        );
+                      },
+                    ),
                   ),
                   const SizedBox(height: 16),
                   TextFormField(
@@ -317,5 +367,15 @@ class _PartFormScreenState extends ConsumerState<PartFormScreen> {
     }
 
     return null;
+  }
+}
+
+class _LowercaseTextFormatter extends TextInputFormatter {
+  @override
+  TextEditingValue formatEditUpdate(
+    TextEditingValue oldValue,
+    TextEditingValue newValue,
+  ) {
+    return newValue.copyWith(text: newValue.text.toLowerCase());
   }
 }

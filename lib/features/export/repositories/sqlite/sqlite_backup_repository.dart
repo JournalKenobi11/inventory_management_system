@@ -1,21 +1,46 @@
 import 'dart:io';
 
 import 'package:drift/drift.dart';
+import 'package:drift/native.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
+import '../../../../core/errors/app_exceptions.dart';
 import '../../../../database/app_database.dart';
 import '../interfaces/backup_repository.dart';
 
 class SqliteBackupRepository implements BackupRepository {
   final AppDatabase database;
+  final String? shopId;
 
-  SqliteBackupRepository(this.database);
+  SqliteBackupRepository(this.database, {this.shopId});
 
   @override
   Future<File> getDatabaseFile() async {
     final dir = await getApplicationDocumentsDirectory();
-    return File(p.join(dir.path, 'inventory_management.sqlite'));
+    final dbName = (shopId != null && shopId!.isNotEmpty)
+        ? 'shop_$shopId.sqlite'
+        : 'inventory_management.sqlite';
+    return File(p.join(dir.path, dbName));
+  }
+
+  @override
+  Future<Map<String, List<Map<String, dynamic>>>> readTablesFromSqliteFile(
+    File file,
+  ) async {
+    if (!await file.exists()) {
+      throw NotFoundException('SQLite backup file', file.path);
+    }
+    final tempDb = AppDatabase.forTesting(NativeDatabase(file));
+    try {
+      return await SqliteBackupRepository(tempDb).exportAllTables();
+    } catch (e) {
+      throw ValidationException(
+        'Could not read the selected SQLite database file: $e',
+      );
+    } finally {
+      await tempDb.close();
+    }
   }
 
   @override
@@ -448,7 +473,7 @@ class SqliteBackupRepository implements BackupRepository {
         });
         await database
             .into(database.counters)
-            .insert(
+            .insertOnConflictUpdate(
               CountersCompanion.insert(
                 name: 'invoice_number',
                 value: Value(maxInv),
@@ -461,7 +486,7 @@ class SqliteBackupRepository implements BackupRepository {
       for (final a in rawAccounts) {
         await database
             .into(database.personalFinanceAccounts)
-            .insert(
+            .insertOnConflictUpdate(
               PersonalFinanceAccountsCompanion.insert(
                 id: a['id'] as String,
                 name: a['name'] as String,
@@ -480,7 +505,7 @@ class SqliteBackupRepository implements BackupRepository {
       if (existingAccounts.isEmpty) {
         await database
             .into(database.personalFinanceAccounts)
-            .insert(
+            .insertOnConflictUpdate(
               PersonalFinanceAccountsCompanion.insert(
                 id: 'default-owner-account',
                 name: "Owner's Account",
@@ -535,14 +560,14 @@ class SqliteBackupRepository implements BackupRepository {
         for (final ss in rawShopSettings) {
           await database
               .into(database.shopSettingsTable)
-              .insert(
+              .insertOnConflictUpdate(
                 ShopSettingsTableCompanion.insert(
                   id: ss['id'] as String,
-                  businessName: ss['businessName'] as String,
+                  businessName: (ss['businessName'] as String?) ?? '',
                   ownerName: Value(ss['ownerName'] as String?),
-                  phone: ss['phone'] as String,
-                  address: ss['address'] as String,
-                  services: ss['services'] as String,
+                  phone: (ss['phone'] as String?) ?? '',
+                  address: (ss['address'] as String?) ?? '',
+                  services: (ss['services'] as String?) ?? '',
                   upiId: Value(ss['upiId'] as String?),
                 ),
               );

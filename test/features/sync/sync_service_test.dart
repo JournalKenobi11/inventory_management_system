@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:cryptography/cryptography.dart';
+import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -181,7 +182,6 @@ void main() {
       httpClient: mockHttp,
       getAccessToken: () async => 'jwt',
       getDeviceId: () async => 'd1',
-      getDeviceSecret: () async => 'sec',
     );
     final syncService = SyncService(
       syncRepository: syncRepo,
@@ -210,5 +210,323 @@ void main() {
     );
     // Stranded outbox must be preserved!
     expect(await syncRepo.getPendingCount(), 1);
+  });
+
+  test('SyncService never wipes local data on sync_epoch mismatch when outbox has pending mutations', () async {
+    final db = AppDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(db.close);
+    final syncRepo = SqliteSyncRepository(db);
+    await db.into(db.customers).insert(
+          CustomersCompanion.insert(
+            id: 'c-keep',
+            name: 'Local Customer',
+            mobile: '9876543210',
+            createdDate: '2026-12-01T00:00:00Z',
+          ),
+        );
+    await syncRepo.enqueueMutation(
+      entityType: 'customer',
+      entityId: 'c-keep',
+      operation: 'upsert',
+      payload: {'id': 'c-keep'},
+    );
+
+    final ed25519 = Ed25519();
+    final keyPair = await ed25519.newKeyPair();
+    final pub = base64Encode((await keyPair.extractPublicKey()).bytes);
+    final now = DateTime.now().toUtc();
+    final token = await EntitlementTokenVerifier().signForTesting(
+      header: const EntitlementHeader(alg: 'EdDSA', typ: 'JWT', kid: 'kid-1'),
+      payload: EntitlementTokenPayload(
+        sub: 'u1',
+        shopId: 's1',
+        deviceId: 'd1',
+        tier: SubscriptionTier.pro,
+        status: 'active',
+        features: {FeatureKey.serverSync},
+        maxParts: -1,
+        maxActiveDevices: 1,
+        verifiedAt: now,
+        offlineGraceUntil: now.add(const Duration(hours: 24)),
+      ),
+      keyPair: keyPair,
+    );
+    final storage = InMemorySecureStorageService();
+    final gate = FeatureGateService(
+      storage: storage,
+      publicKeysByKid: {'kid-1': pub},
+      nowProvider: () => now,
+    );
+    await gate.saveEntitlementToken(token);
+
+    int pushAttempts = 0;
+    final mockHttp = MockClient((request) async {
+      if (request.url.path.endsWith('/sync/push')) {
+        pushAttempts++;
+        if (pushAttempts == 1) {
+          return http.Response(
+            jsonEncode({'code': 'EPOCH_MISMATCH', 'sync_epoch': 2}),
+            409,
+          );
+        }
+        return http.Response(
+          jsonEncode({
+            'acked_mutation_ids': [
+              (jsonDecode(request.body)['mutations'] as List).first['mutation_id'],
+            ],
+            'latest_seq': 1,
+          }),
+          200,
+        );
+      }
+      if (request.url.path.endsWith('/sync/pull')) {
+        return http.Response(
+          jsonEncode({
+            'sync_epoch': 2,
+            'next_seq': 1,
+            'has_more': false,
+            'changes': {},
+          }),
+          200,
+        );
+      }
+      return http.Response('{}', 404);
+    });
+
+    final syncService = SyncService(
+      syncRepository: syncRepo,
+      apiClient: ApiClient(
+        httpClient: mockHttp,
+        getAccessToken: () async => 'jwt',
+        getDeviceId: () async => 'd1',
+      ),
+      connectivityService: StaticConnectivityService(online: true),
+      featureGate: gate,
+    );
+
+    final res = await syncService.syncNow();
+    expect(res.pushedCount, 1);
+    expect(res.syncEpoch, 2);
+    expect((await db.select(db.customers).get()).length, 1);
+  });
+
+  test('restoreFromCloud pushes pending outbox first, resets local seq, and pulls all changes', () async {
+    final db = AppDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(db.close);
+    final syncRepo = SqliteSyncRepository(db);
+    await db.into(db.customers).insert(
+          CustomersCompanion.insert(
+            id: 'c-local',
+            name: 'Local Customer',
+            mobile: '9999900000',
+            createdDate: '2026-12-03T10:00:00.000Z',
+          ),
+        );
+    await syncRepo.enqueueMutation(
+      entityType: 'customer',
+      entityId: 'c-local',
+      operation: 'upsert',
+      payload: {'id': 'c-local'},
+    );
+    await syncRepo.setLastPulledSeq(42);
+
+    final ed25519 = Ed25519();
+    final keyPair = await ed25519.newKeyPair();
+    final pub = base64Encode((await keyPair.extractPublicKey()).bytes);
+    final now = DateTime.now().toUtc();
+    final token = await EntitlementTokenVerifier().signForTesting(
+      header: const EntitlementHeader(alg: 'EdDSA', typ: 'JWT', kid: 'kid-1'),
+      payload: EntitlementTokenPayload(
+        sub: 'u1',
+        shopId: 's1',
+        deviceId: 'd1',
+        tier: SubscriptionTier.pro,
+        status: 'active',
+        features: {FeatureKey.serverSync},
+        maxParts: -1,
+        maxActiveDevices: 1,
+        verifiedAt: now,
+        offlineGraceUntil: now.add(const Duration(hours: 24)),
+      ),
+      keyPair: keyPair,
+    );
+    final storage = InMemorySecureStorageService();
+    final gate = FeatureGateService(
+      storage: storage,
+      publicKeysByKid: {'kid-1': pub},
+      nowProvider: () => now,
+    );
+    await gate.saveEntitlementToken(token);
+
+    String? requestedAfterSeq;
+    final mockHttp = MockClient((request) async {
+      if (request.url.path.endsWith('/sync/push')) {
+        return http.Response(
+          jsonEncode({
+            'acked_mutation_ids': [
+              (jsonDecode(request.body)['mutations'] as List).first['mutation_id'],
+            ],
+            'latest_seq': 43,
+          }),
+          200,
+        );
+      }
+      if (request.url.path.endsWith('/sync/pull')) {
+        requestedAfterSeq = request.url.queryParameters['after_seq'];
+        return http.Response(
+          jsonEncode({
+            'sync_epoch': 1,
+            'next_seq': 43,
+            'has_more': false,
+            'changes': {
+              'customers': [
+                {
+                  'id': 'c-cloud',
+                  'name': 'Cloud Customer',
+                  'mobile': '8888877777',
+                  'vehicleName': 'City',
+                  'createdDate': '2026-12-03T10:05:00.000Z',
+                },
+              ],
+            },
+          }),
+          200,
+        );
+      }
+      return http.Response('{}', 404);
+    });
+
+    final syncService = SyncService(
+      syncRepository: syncRepo,
+      apiClient: ApiClient(
+        httpClient: mockHttp,
+        getAccessToken: () async => 'jwt',
+        getDeviceId: () async => 'd1',
+      ),
+      connectivityService: StaticConnectivityService(online: true),
+      featureGate: gate,
+    );
+
+    final res = await syncService.restoreFromCloud();
+    expect(res.pushedCount, 1);
+    expect(res.pulledCount, 1);
+    expect(requestedAfterSeq, '0');
+    final customers = await db.select(db.customers).get();
+    expect(customers.map((c) => c.id), ['c-cloud']);
+  });
+
+  test('applyRemoteChanges remaps conflicting parts.part_number and invoices.invoice_number cleanly', () async {
+    final db = AppDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(db.close);
+    final syncRepo = SqliteSyncRepository(db);
+
+    await db.into(db.customers).insert(
+          CustomersCompanion.insert(
+            id: 'cust-1',
+            name: 'Cust',
+            mobile: '9999988888',
+            createdDate: '2026-12-03T10:00:00.000Z',
+          ),
+        );
+    await db.into(db.parts).insert(
+          PartsCompanion.insert(
+            id: 'local-part-uuid',
+            partNumber: 'PRT-OIL-01',
+            partName: 'Old Local Oil',
+            purchasePrice: 100.0,
+            sellingPrice: 200.0,
+          ),
+        );
+    await db.into(db.purchases).insert(
+          PurchasesCompanion.insert(
+            id: 'pur-1',
+            partId: 'local-part-uuid',
+            quantity: 5,
+            purchasePrice: 100.0,
+            purchaseDate: '2026-12-03T10:00:00.000Z',
+          ),
+        );
+    await db.into(db.serviceJobs).insert(
+          ServiceJobsCompanion.insert(
+            id: 'srv-1',
+            customerId: 'cust-1',
+            serviceDate: '2026-12-03T10:00:00.000Z',
+            invoiceId: const Value('local-inv-uuid'),
+          ),
+        );
+    await db.into(db.serviceParts).insert(
+          ServicePartsCompanion.insert(
+            id: 'sp-1',
+            serviceId: 'srv-1',
+            partId: 'local-part-uuid',
+            quantity: 1,
+            priceEach: 200.0,
+          ),
+        );
+    await db.into(db.stockMovements).insert(
+          StockMovementsCompanion.insert(
+            id: 'sm-1',
+            partId: 'local-part-uuid',
+            quantityChange: -1,
+            balanceAfter: 4,
+            movementType: 'sale',
+            createdDate: '2026-12-03T10:00:00.000Z',
+          ),
+        );
+    await db.into(db.invoices).insert(
+          InvoicesCompanion.insert(
+            id: 'local-inv-uuid',
+            invoiceNumber: 1,
+            serviceId: 'srv-1',
+            totalAmount: 200.0,
+            createdDate: '2026-12-03T10:00:00.000Z',
+          ),
+        );
+
+    final applied = await syncRepo.applyRemoteChanges({
+      'parts': [
+        {
+          'id': 'server-part-uuid',
+          'partNumber': 'PRT-OIL-01',
+          'partName': 'Server Engine Oil',
+          'purchasePrice': 120.0,
+          'sellingPrice': 240.0,
+          'currentStock': 10,
+        },
+      ],
+      'invoices': [
+        {
+          'id': 'server-inv-uuid',
+          'invoiceNumber': 1,
+          'serviceId': 'srv-1',
+          'totalAmount': 240.0,
+          'createdDate': '2026-12-03T10:00:00.000Z',
+        },
+      ],
+    });
+
+    expect(applied, 2);
+
+    final parts = await db.select(db.parts).get();
+    expect(parts.length, 1);
+    expect(parts.first.id, 'server-part-uuid');
+    expect(parts.first.partNumber, 'prt-oil-01');
+    expect(parts.first.partName, 'server engine oil');
+
+    final purchases = await db.select(db.purchases).get();
+    expect(purchases.single.partId, 'server-part-uuid');
+
+    final serviceParts = await db.select(db.serviceParts).get();
+    expect(serviceParts.single.partId, 'server-part-uuid');
+
+    final movements = await db.select(db.stockMovements).get();
+    expect(movements.single.partId, 'server-part-uuid');
+
+    final invoices = await db.select(db.invoices).get();
+    expect(invoices.length, 1);
+    expect(invoices.first.id, 'server-inv-uuid');
+
+    final serviceJobs = await db.select(db.serviceJobs).get();
+    expect(serviceJobs.single.invoiceId, 'server-inv-uuid');
   });
 }

@@ -19,21 +19,21 @@ import '../services/salary_service.dart';
 final employeeRepositoryProvider =
     Provider<EmployeeRepository>((ref) {
   return SqliteEmployeeRepository(
-    ref.read(appDatabaseProvider),
+    ref.watch(appDatabaseProvider),
   );
 });
 
 final salaryPaymentRepositoryProvider =
     Provider<SalaryPaymentRepository>((ref) {
   return SqliteSalaryPaymentRepository(
-    ref.read(appDatabaseProvider),
+    ref.watch(appDatabaseProvider),
   );
 });
 
 final attendanceRepositoryProvider =
     Provider<AttendanceRepository>((ref) {
   return SqliteAttendanceRepository(
-    ref.read(appDatabaseProvider),
+    ref.watch(appDatabaseProvider),
   );
 });
 
@@ -44,20 +44,20 @@ final attendanceConfigProvider =
 
 final salaryServiceProvider = Provider<SalaryService>((ref) {
   return SalaryService(
-    ref.read(employeeRepositoryProvider),
-    ref.read(salaryPaymentRepositoryProvider),
-    ref.read(attendanceRepositoryProvider),
-    ref.read(remoteDeleteGatewayProvider),
+    ref.watch(employeeRepositoryProvider),
+    ref.watch(salaryPaymentRepositoryProvider),
+    ref.watch(attendanceRepositoryProvider),
+    ref.watch(remoteDeleteGatewayProvider),
     ref.watch(featureGateServiceProvider),
   );
 });
 
 final attendanceServiceProvider = Provider<AttendanceService>((ref) {
   return AttendanceService(
-    ref.read(employeeRepositoryProvider),
-    ref.read(attendanceRepositoryProvider),
+    ref.watch(employeeRepositoryProvider),
+    ref.watch(attendanceRepositoryProvider),
     config: ref.watch(attendanceConfigProvider),
-    remoteDeleteGateway: ref.read(remoteDeleteGatewayProvider),
+    remoteDeleteGateway: ref.watch(remoteDeleteGatewayProvider),
     featureGate: ref.watch(featureGateServiceProvider),
   );
 });
@@ -104,7 +104,7 @@ class EmployeesNotifier
 
   @override
   Future<List<Employee>> build() {
-    return service.getEmployees();
+    return ref.watch(salaryServiceProvider).getEmployees();
   }
 
   Future<void> loadEmployees() async {
@@ -159,7 +159,7 @@ class SalaryPaymentsNotifier
 
   @override
   Future<List<SalaryPayment>> build() {
-    return service.getSalaryPayments();
+    return ref.watch(salaryServiceProvider).getSalaryPayments();
   }
 
   Future<void> loadPayments() async {

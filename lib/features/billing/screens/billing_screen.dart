@@ -39,8 +39,16 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
 
   bool _includeLabour = false;
   final List<_LabourInputItem> _labourItems = [];
+  bool _includeOutsourced = false;
+  final List<_OutsourcedInputItem> _outsourcedItems = [];
 
   final List<_SelectedPart> _selectedParts = [];
+
+  BillingMode get _billingMode {
+    if (widget.existingInvoiceDetails != null) return BillingMode.editInvoice;
+    if (widget.existingPendingJob != null) return BillingMode.convertJobCard;
+    return BillingMode.newBill;
+  }
 
   @override
   void initState() {
@@ -68,11 +76,12 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
     _problemController.text = details.service.problemDesc ?? '';
     _serviceReportController.text = details.service.serviceReport ?? '';
 
-    final entries = details.service.labourEntries;
-    if (entries.isNotEmpty || details.labourCharge > 0) {
+    final inHouse = details.service.inHouseLabourEntries;
+    final outsourced = details.service.outsourcedWorkEntries;
+    if (inHouse.isNotEmpty || (outsourced.isEmpty && details.labourCharge > 0)) {
       _includeLabour = true;
-      if (entries.isNotEmpty) {
-        for (final entry in entries) {
+      if (inHouse.isNotEmpty) {
+        for (final entry in inHouse) {
           _labourItems.add(_LabourInputItem(
             description: entry.description,
             charge: entry.charge.toStringAsFixed(2),
@@ -82,6 +91,17 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
         _labourItems.add(_LabourInputItem(
           description: 'Labour / Service Charge',
           charge: details.labourCharge.toStringAsFixed(2),
+        ));
+      }
+    }
+    if (outsourced.isNotEmpty) {
+      _includeOutsourced = true;
+      for (final entry in outsourced) {
+        _outsourcedItems.add(_OutsourcedInputItem(
+          description: entry.description,
+          vendorName: entry.vendorName ?? '',
+          cost: entry.cost > 0 ? entry.cost.toStringAsFixed(2) : '',
+          charge: entry.charge.toStringAsFixed(2),
         ));
       }
     }
@@ -139,12 +159,25 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
     for (final item in _labourItems) {
       item.dispose();
     }
+    for (final item in _outsourcedItems) {
+      item.dispose();
+    }
     super.dispose();
   }
 
   double get _labourCharge {
     if (!_includeLabour) return 0.0;
     return _labourItems.fold(0.0, (sum, item) => sum + item.amount);
+  }
+
+  double get _outsourcedChargeTotal {
+    if (!_includeOutsourced) return 0.0;
+    return _outsourcedItems.fold(0.0, (sum, item) => sum + item.chargeAmount);
+  }
+
+  double get _outsourcedCostTotal {
+    if (!_includeOutsourced) return 0.0;
+    return _outsourcedItems.fold(0.0, (sum, item) => sum + item.costAmount);
   }
 
   double get _partsTotal {
@@ -158,7 +191,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
   }
 
   double get _grandTotal {
-    return _partsTotal + _labourCharge;
+    return _partsTotal + _labourCharge + _outsourcedChargeTotal;
   }
 
   double get _advanceAmount {
@@ -190,6 +223,31 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
       removed.dispose();
       if (_labourItems.isEmpty) {
         _includeLabour = false;
+      }
+    });
+  }
+
+  void _toggleIncludeOutsourced(bool value) {
+    setState(() {
+      _includeOutsourced = value;
+      if (_includeOutsourced && _outsourcedItems.isEmpty) {
+        _outsourcedItems.add(_OutsourcedInputItem());
+      }
+    });
+  }
+
+  void _addOutsourcedItem() {
+    setState(() {
+      _outsourcedItems.add(_OutsourcedInputItem());
+    });
+  }
+
+  void _removeOutsourcedItem(int index) {
+    setState(() {
+      final removed = _outsourcedItems.removeAt(index);
+      removed.dispose();
+      if (_outsourcedItems.isEmpty) {
+        _includeOutsourced = false;
       }
     });
   }
@@ -372,7 +430,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
       return;
     }
 
-    final isEditing = widget.existingInvoiceDetails != null;
+    final isEditing = _billingMode == BillingMode.editInvoice;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) {
@@ -404,24 +462,46 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
     }
 
     try {
-      final List<LabourEntry> labourEntries = _includeLabour
-          ? _labourItems
+      final List<LabourEntry> labourEntries = [
+        if (_includeLabour)
+          ..._labourItems
               .where((item) => item.description.isNotEmpty || item.amount > 0)
-              .map((item) => LabourEntry(
-                    description: item.description.isEmpty
-                        ? 'Labour / Service Charge'
-                        : item.description,
-                    charge: item.amount,
-                  ))
-              .toList()
-          : <LabourEntry>[];
+              .map(
+                (item) => LabourEntry(
+                  description: item.description.isEmpty
+                      ? 'Labour / Service Charge'
+                      : item.description,
+                  charge: item.amount,
+                ),
+              ),
+        if (_includeOutsourced)
+          ..._outsourcedItems
+              .where(
+                (item) =>
+                    item.description.isNotEmpty ||
+                    item.chargeAmount > 0 ||
+                    item.costAmount > 0,
+              )
+              .map(
+                (item) => LabourEntry(
+                  description: item.description.isEmpty
+                      ? 'Workshop Service'
+                      : item.description,
+                  charge: item.chargeAmount,
+                  isOutsourced: true,
+                  cost: item.costAmount,
+                  vendorName: item.vendorName.isEmpty ? null : item.vendorName,
+                ),
+              ),
+      ];
+      final combinedServiceCharge = _labourCharge + _outsourcedChargeTotal;
 
       if (isEditing) {
         final updatedDetails = await ref.read(billingServiceProvider).editBill(
               invoiceId: widget.existingInvoiceDetails!.invoice.id,
               customerId: _selectedCustomer!.id,
               problemDesc: _problemController.text.trim(),
-              labourCharge: _labourCharge,
+              labourCharge: combinedServiceCharge,
               labourEntries: labourEntries,
               serviceReport: _serviceReportController.text.trim(),
               partsUsed: _selectedParts
@@ -452,7 +532,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
           .billService(
             customerId: _selectedCustomer!.id,
             problemDesc: _problemController.text.trim(),
-            labourCharge: _labourCharge,
+            labourCharge: combinedServiceCharge,
             labourEntries: labourEntries,
             serviceReport: _serviceReportController.text.trim(),
             partsUsed: _selectedParts
@@ -500,6 +580,11 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
         }
         _labourItems.clear();
         _includeLabour = false;
+        for (final item in _outsourcedItems) {
+          item.dispose();
+        }
+        _outsourcedItems.clear();
+        _includeOutsourced = false;
       });
 
       ref.invalidate(customersProvider);
@@ -530,6 +615,8 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
       _buildJobDetailsCard(),
       const SizedBox(height: 16),
       _buildLabourChargesCard(),
+      const SizedBox(height: 16),
+      _buildOutsourcedWorkCard(),
     ];
 
     final rightColumnWidgets = [
@@ -886,6 +973,199 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
     );
   }
 
+  Widget _buildOutsourcedWorkCard() {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(
+                  Icons.storefront_outlined,
+                  color: Theme.of(context).colorScheme.tertiary,
+                ),
+                const SizedBox(width: 8),
+                const Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Outsourced Work',
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      Text(
+                        'Cost & vendor stay hidden from customer bill',
+                        style: TextStyle(fontSize: 11, color: Colors.black54),
+                      ),
+                    ],
+                  ),
+                ),
+                Switch(
+                  value: _includeOutsourced,
+                  onChanged: _toggleIncludeOutsourced,
+                ),
+              ],
+            ),
+            if (!_includeOutsourced)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(
+                  'Work done by an outside shop? Turn on to track your cost vs customer price.',
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    fontSize: 13,
+                  ),
+                ),
+              )
+            else ...[
+              const Divider(height: 20),
+              ..._outsourcedItems.asMap().entries.map((entry) {
+                final index = entry.key;
+                final item = entry.value;
+                final margin = item.chargeAmount - item.costAmount;
+
+                return Container(
+                  margin: const EdgeInsets.only(bottom: 12),
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: Theme.of(context)
+                        .colorScheme
+                        .surfaceContainerHighest
+                        .withAlpha(80),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            flex: 3,
+                            child: TextField(
+                              controller: item.descriptionController,
+                              decoration: const InputDecoration(
+                                labelText: 'Work Description (Shown on Bill)',
+                                hintText: 'e.g. Lathe / Painting / Seat Cover',
+                                border: OutlineInputBorder(),
+                                isDense: true,
+                              ),
+                              onChanged: (_) => setState(() {}),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            flex: 2,
+                            child: TextField(
+                              controller: item.vendorController,
+                              decoration: const InputDecoration(
+                                labelText: 'Vendor (Optional)',
+                                hintText: 'Owner only',
+                                border: OutlineInputBorder(),
+                                isDense: true,
+                              ),
+                            ),
+                          ),
+                          IconButton(
+                            onPressed: () => _removeOutsourcedItem(index),
+                            icon: const Icon(
+                              Icons.delete_outline,
+                              color: Colors.red,
+                            ),
+                            tooltip: 'Remove',
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: TextField(
+                              controller: item.costController,
+                              keyboardType:
+                                  const TextInputType.numberWithOptions(
+                                decimal: true,
+                              ),
+                              decoration: const InputDecoration(
+                                labelText: 'Your Cost (Hidden)',
+                                prefixText: '₹ ',
+                                border: OutlineInputBorder(),
+                                isDense: true,
+                              ),
+                              onChanged: (_) => setState(() {}),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: TextField(
+                              controller: item.chargeController,
+                              keyboardType:
+                                  const TextInputType.numberWithOptions(
+                                decimal: true,
+                              ),
+                              decoration: const InputDecoration(
+                                labelText: 'Customer Price',
+                                prefixText: '₹ ',
+                                border: OutlineInputBorder(),
+                                isDense: true,
+                              ),
+                              onChanged: (_) => setState(() {}),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Chip(
+                            label: Text(
+                              'Profit: ₹${margin.toStringAsFixed(0)}',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.bold,
+                                color: margin >= 0
+                                    ? Colors.green.shade800
+                                    : Colors.red.shade800,
+                              ),
+                            ),
+                            backgroundColor: margin >= 0
+                                ? Colors.green.shade50
+                                : Colors.red.shade50,
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                );
+              }),
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  OutlinedButton.icon(
+                    onPressed: _addOutsourcedItem,
+                    icon: const Icon(Icons.add, size: 18),
+                    label: const Text('Add Outsourced Work'),
+                  ),
+                  Text(
+                    'Bill: ₹${_outsourcedChargeTotal.toStringAsFixed(0)}  •  Cost: ₹${_outsourcedCostTotal.toStringAsFixed(0)}  •  Profit: ₹${(_outsourcedChargeTotal - _outsourcedCostTotal).toStringAsFixed(0)}',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.bold,
+                      color: Theme.of(context).colorScheme.tertiary,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildPartsCard() {
     return Card(
       child: Padding(
@@ -984,6 +1264,10 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
             _totalRow('Parts', _partsTotal),
             const SizedBox(height: 8),
             _totalRow('Labour', _labourCharge),
+            if (_outsourcedChargeTotal > 0) ...[
+              const SizedBox(height: 8),
+              _totalRow('Outsourced Work', _outsourcedChargeTotal),
+            ],
             const Divider(height: 24),
             _totalRow('Total', _grandTotal, bold: true),
             if (_advanceAmount > 0) ...[
@@ -1059,6 +1343,36 @@ class _LabourInputItem {
 
   double get amount => double.tryParse(chargeController.text.trim()) ?? 0.0;
   String get description => descriptionController.text.trim();
+}
+
+class _OutsourcedInputItem {
+  final TextEditingController descriptionController;
+  final TextEditingController vendorController;
+  final TextEditingController costController;
+  final TextEditingController chargeController;
+
+  _OutsourcedInputItem({
+    String description = '',
+    String vendorName = '',
+    String cost = '',
+    String charge = '',
+  })  : descriptionController = TextEditingController(text: description),
+        vendorController = TextEditingController(text: vendorName),
+        costController = TextEditingController(text: cost),
+        chargeController = TextEditingController(text: charge);
+
+  void dispose() {
+    descriptionController.dispose();
+    vendorController.dispose();
+    costController.dispose();
+    chargeController.dispose();
+  }
+
+  String get description => descriptionController.text.trim();
+  String get vendorName => vendorController.text.trim();
+  double get costAmount => double.tryParse(costController.text.trim()) ?? 0.0;
+  double get chargeAmount =>
+      double.tryParse(chargeController.text.trim()) ?? 0.0;
 }
 
 class _SearchablePartDialog extends StatefulWidget {

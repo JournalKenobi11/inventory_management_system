@@ -7,14 +7,30 @@ import '../services/shop_settings_service.dart';
 
 final shopSettingsRepositoryProvider = Provider<ShopSettingsRepository>((ref) {
   return SqliteShopSettingsRepository(
-    ref.read(appDatabaseProvider),
+    ref.watch(appDatabaseProvider),
   );
 });
 
 final shopSettingsServiceProvider = Provider<ShopSettingsService>((ref) {
   return ShopSettingsService(
-    ref.read(shopSettingsRepositoryProvider),
+    ref.watch(shopSettingsRepositoryProvider),
     ref.watch(featureGateServiceProvider),
+    (settings) async {
+      final shopId = ref.read(activeShopIdProvider);
+      if (shopId == null || shopId.isEmpty) return;
+      if (!await ref.read(connectivityServiceProvider).isOnline()) return;
+      await ref.read(apiClientProvider).post(
+        '/shop/setup',
+        body: {
+          'business_name': settings.businessName,
+          'owner_name': settings.ownerName,
+          'phone': settings.phone,
+          'address': settings.address,
+          'services': settings.services,
+          'upi_id': settings.upiId,
+        },
+      );
+    },
   );
 });
 
@@ -28,7 +44,7 @@ class ShopSettingsNotifier extends AsyncNotifier<ShopSettings> {
 
   @override
   Future<ShopSettings> build() async {
-    return service.getSettings();
+    return ref.watch(shopSettingsServiceProvider).getSettings();
   }
 
   Future<void> updateSettings(ShopSettings newSettings) async {

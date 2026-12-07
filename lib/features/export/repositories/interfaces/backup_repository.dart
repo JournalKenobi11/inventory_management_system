@@ -5,6 +5,9 @@ abstract class BackupRepository {
   Future<void> restoreAllTables(
     Map<String, List<Map<String, dynamic>>> tablesData,
   );
+  Future<Map<String, List<Map<String, dynamic>>>> readTablesFromSqliteFile(
+    File file,
+  );
   Future<File> getDatabaseFile();
 
   /// Seeds tracked extreme fake data prefixed with `fake_` / `[FAKE]`.

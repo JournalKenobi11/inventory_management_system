@@ -73,4 +73,36 @@ class SyncController extends AsyncNotifier<SyncUiState> {
       rethrow;
     }
   }
+
+  Future<SyncResult> restoreFromCloud() async {
+    final repo = ref.read(syncRepositoryProvider);
+    final initialPending = await repo.getPendingCount();
+    state = AsyncData(Syncing(pendingCount: initialPending));
+    try {
+      final result = await ref.read(syncServiceProvider).restoreFromCloud();
+      final remaining = await repo.getPendingCount();
+      final lastSyncAt = await repo.getLastSyncAt();
+      ref.invalidate(pendingSyncCountProvider);
+      state = AsyncData(
+        SyncIdle(
+          pendingCount: remaining,
+          lastSyncAt: lastSyncAt,
+          lastResult: result,
+        ),
+      );
+      return result;
+    } on NetworkRequiredException {
+      final remaining = await repo.getPendingCount();
+      state = AsyncData(SyncOffline(pendingCount: remaining));
+      rethrow;
+    } on DeviceSessionReplacedException {
+      final remaining = await repo.getPendingCount();
+      state = AsyncData(SyncDeviceReplaced(pendingCount: remaining));
+      rethrow;
+    } catch (e) {
+      final remaining = await repo.getPendingCount();
+      state = AsyncData(SyncError(pendingCount: remaining, message: e.toString()));
+      rethrow;
+    }
+  }
 }

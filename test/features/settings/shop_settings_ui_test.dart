@@ -35,8 +35,8 @@ void main() {
 
       expect(find.text('Shop Settings'), findsOneWidget);
       expect(find.text('Establishment Branding'), findsOneWidget);
-      expect(find.text('Mestry Motors'), findsOneWidget);
-      expect(find.text('9359664276'), findsOneWidget);
+      expect(find.text('My Workshop'), findsOneWidget);
+      expect(find.text('Vehicle sales and services'), findsOneWidget);
       expect(find.text('Save Changes'), findsOneWidget);
     });
 

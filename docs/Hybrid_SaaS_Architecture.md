@@ -112,20 +112,18 @@ sequenceDiagram
     API-->>DevB: 200 OK { access_token, refresh_token, entitlement_token }
     DevB->>API: GET /api/v1/sync/pull?cursor=0
     API-->>DevB: Full shop dataset up to latest server_seq
-    DevA->>API: POST /api/v1/sync/push (or refresh / delete / personal finance)
+    DevA->>API: POST /api/v1/sync/push (or refresh / delete)
     API-->>DevA: 401 DEVICE_SESSION_REPLACED
-    Note over DevA: If sync_outbox non-empty: DO NOT wipe DB! Lock UI + offer "Export Unsynced Data (JSON)"
+    Note over DevA: Keep shop_<shop_id>.sqlite intact; clear tokens & return cleanly to LoginScreen
 ```
 
 ### 4.2 Rules Enforced by Single Active Device
 1. **Unilateral Takeover with Explicit Data-Loss Warning:** Logging in on a second device (Phone B) when another device is active (`409 ACTIVE_DEVICE_CONFLICT`) prompts the owner with an explicit confirmation warning:
    > *"Any unsynced offline bills on your previous device will not sync automatically."*
    Only after explicit confirmation does Phone B send `force_takeover: true`.
-2. **Instant Revocation on Server:** Once `shops.active_device_id` switches to Device B, every API endpoint (`/auth/refresh`, `/sync/push`, `/sync/pull`, `/personal-finance/*`, `/backups/*`, and delete endpoints) verifies `jwt.device_id == shop.active_device_id`. Any request from Device A fails immediately with `401 DEVICE_SESSION_REPLACED`.
-3. **Stranded Outbox Protection on Device A (`401 DEVICE_SESSION_REPLACED`):**
-   - When Device A receives `401 DEVICE_SESSION_REPLACED`, it clears/invalidates its active session tokens and stops background sync retries.
-   - **If `sync_outbox` is non-empty:** Device A **MUST NOT auto-wipe `shop_<shop_id>.sqlite`**. Instead, lock the UI into a recovery/read-only screen and surface an **"Export Unsynced Data (JSON)"** button so the owner can export stranded offline bills/records (e.g., via share sheet / local file) before choosing to wipe or re-login.
-   - **If `sync_outbox` is empty:** Device A can safely display the session-replaced notice and return to the login screen (retaining or clearing local cache on explicit logout/switch).
+2. **Instant Revocation on Server:** Once `shops.active_device_id` switches to Device B, every API endpoint (`/auth/refresh`, `/sync/push`, `/sync/pull`, `/backups/*`, and delete endpoints) verifies `jwt.device_id == shop.active_device_id`. Any request from Device A fails immediately with `401 DEVICE_SESSION_REPLACED`.
+3. **Non-Destructive Re-Login on Device A (`401 DEVICE_SESSION_REPLACED`):**
+   - When Device A receives `401 DEVICE_SESSION_REPLACED`, it clears only its local auth tokens (`FlutterSecureStorage`), stops background sync retries, **preserves `shop_<shop_id>.sqlite` (including `sync_outbox`) intact**, and navigates cleanly to `LoginScreen` with a plain-English notice so the user can re-sign in without losing local data.
 4. **Why This Eliminates v1 Concurrency Bugs:**
    - **No `currentStock` split-brain:** Only one device creates `Purchases`, `ServiceParts`, and `StockMovements` at a time.
    - **No `invoiceNumber` collision:** Only one device increments `Counters('invoice_number')` at a time; single integer sequential GST/garage invoice numbers (`#1, #2, #3...`) continue working unchanged.
@@ -136,19 +134,18 @@ sequenceDiagram
 ## 5. Authentication, 24-Hour Offline Grace & Single Signed Entitlement Token
 
 ### 5.1 Auth & User Model (Backend PostgreSQL)
-Since v1 is single-user (owner-only), keep the model clean and extensible for v2 roles:
-- **`users`**: `id (UUID PK)`, `email (UNIQUE)`, `phone`, `password_hash` (Argon2id), `display_name`, `is_active`, `created_at`, `deleted_at`.
-- **`shops`**: `id (UUID PK)`, `owner_user_id (FK -> users.id)`, `business_name`, `owner_name`, `phone`, `address`, `services`, `upi_id`, `active_device_id (UUID NULL)`, `sync_epoch (INT DEFAULT 1)`, `created_at`, `updated_at`.
-- **`devices`**: `id (UUID PK)`, `user_id (FK)`, `shop_id (FK)`, `device_uuid (UNIQUE per shop)`, `device_name`, `platform`, `device_secret_encrypted` (AES-256-GCM at rest with `SERVER_MASTER_KEY`, enabling HMAC-SHA256 verification), `last_seen_at`, `revoked_at`, `created_at`.
-- **`refresh_tokens`**: `id (UUID PK)`, `user_id (FK)`, `device_id (FK)`, `token_hash (UNIQUE)`, `expires_at`, `is_revoked`, `created_at`.
+Since v1 is single-user (owner-only, 1 user = 1 shop), keep the model simple:
+- **`users`**: `id (UUID PK)`, `email (UNIQUE)`, `phone (UNIQUE)`, `password_hash` (Argon2id), `display_name`, `is_active`, `created_at`, `deleted_at`.
+- **`shops`**: `id (UUID PK)`, `owner_user_id (FK -> users.id)`, `business_name`, `owner_name`, `phone`, `address`, `services`, `upi_id`, `active_device_id (TEXT/UUID NULL — stores client device_id directly)`, `sync_epoch (INT DEFAULT 1)`, `created_at`, `updated_at`.
+- **`refresh_tokens`**: `id (UUID PK)`, `user_id (FK)`, `device_id (TEXT)`, `token_hash (UNIQUE)`, `expires_at`, `is_revoked`, `created_at`.
 
 ### 5.2 24-Hour Offline Login Grace Period (Expiry UX & Anti-Rollback)
-1. **Online Verification:** On login, token refresh, or any successful authenticated API call (`/sync/push`, `/sync/pull`, `/auth/heartbeat`), the server returns a fresh **Signed Entitlement Token** containing `verified_at` and `offline_grace_until = verified_at + 24 hours`.
-2. **Client Storage (`FlutterSecureStorage`):**
+1. **Online Verification on Startup & Sync:** Every app launch (when online), login, `/auth/refresh`, `/sync/push`, and `/sync/pull` verifies the session and returns a fresh **Signed Entitlement Token** containing `verified_at` and `offline_grace_until = verified_at + 24 hours`.
+2. **Client Storage (`FlutterSecureStorage` with `AndroidOptions(resetOnError: true)`):**
    - `access_token` (15-minute TTL)
    - `refresh_token` (30-day rotating TTL)
-   - `device_id` & `device_secret`
-   - `entitlement_token` (single signed JWT/JWS)
+   - `device_id` (UUID stored on device; sent in `X-Device-Id` over HTTPS)
+   - `entitlement_token` (single Ed25519 signed JWS)
    - `clock_high_water_mark_ms` (high-water mark of the latest trusted wall-clock timestamp seen by the app, updated on startup, app resume, and sync).
 3. **Anti-Clock-Rollback Protection:**
    - Because an offline device's system clock can be manually turned back to bypass `offline_grace_until`, the client compares `current_wall_clock_ms` against `clock_high_water_mark_ms` with a small **`5-minute` clock-skew tolerance** (`~300,000 ms`).
@@ -311,7 +308,7 @@ Sync executes `pushPendingOutbox()` followed by `pullDelta()`:
 ### 7.4 HTTP REST Endpoints Contract
 
 #### `POST /api/v1/sync/push`
-- **Headers:** `Authorization: Bearer <access_token>`, `X-Device-Id: <device_id>`, `X-Request-Signature: <hmac>`
+- **Headers:** `Authorization: Bearer <access_token>`, `X-Device-Id: <device_id>`
 - **Body:**
   ```json
   {
@@ -340,7 +337,7 @@ Sync executes `pushPendingOutbox()` followed by `pullDelta()`:
   2. Queries all tenant rows for `shop_id` where `server_seq > after_seq` ordered by `server_seq ASC` (and dependency table order for initial hydration when `after_seq = 0`).
   3. Returns `{ "sync_epoch": 1, "next_seq": 482, "has_more": false, "changes": { "customers": [...], ... }, "entitlement_token": "..." }`.
   4. Client applies incoming rows inside a single Drift transaction (never writing back into `sync_outbox`!) and updates `last_pulled_seq = next_seq`.
-  5. **Note on `PersonalFinance`:** Excluded from `sync/push` and `sync/pull` because it is 100% online-only.
+  5. **Unified `PersonalFinance` Sync:** `personalFinanceAccounts` (`personal_finance_account`) and `personalFinanceTransactions` (`personal_finance_transaction`) sync offline-first in the same `/sync/push` & `/sync/pull` pipeline, gated cleanly by `FeatureKey.personalFinance`.
 
 ---
 

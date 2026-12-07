@@ -112,15 +112,8 @@ void main() {
         details: sampleDetails,
       );
 
-      expect(message, contains('*Mestry Motors*'));
-      expect(message, contains('_E-BIKE sales and services_'));
-      expect(
-        message,
-        contains(
-          'Gala No. 1, Siddhi Sagar Apartments, Entry Gate Road, Dahanu East, Dist- Palghar',
-        ),
-      );
-      expect(message, contains('Contact: 9359664276'));
+      expect(message, contains('*My Workshop*'));
+      expect(message, contains('_Vehicle sales and services_'));
       expect(message, contains('*INVOICE #123*'));
     });
 

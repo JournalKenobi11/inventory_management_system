@@ -102,7 +102,6 @@ class BackupService {
     }
 
     final typedTables = <String, List<Map<String, dynamic>>>{};
-    final counts = <String, int>{};
 
     for (final entry in rawData.entries) {
       if (entry.value is List) {
@@ -113,11 +112,20 @@ class BackupService {
           }
         }
         typedTables[entry.key] = rows;
-        counts[entry.key] = rows.length;
       }
     }
 
-    await backupRepository.restoreAllTables(typedTables);
+    return restoreFromTables(typedTables);
+  }
+
+  Future<RestoreResult> restoreFromTables(
+    Map<String, List<Map<String, dynamic>>> tablesData,
+  ) async {
+    final counts = <String, int>{
+      for (final entry in tablesData.entries) entry.key: entry.value.length,
+    };
+
+    await backupRepository.restoreAllTables(tablesData);
 
     return RestoreResult(
       success: true,
@@ -132,8 +140,84 @@ class BackupService {
       throw NotFoundException('Backup file', file.path);
     }
 
+    final ext = p.extension(file.path).toLowerCase();
+    if (ext == '.sqlite' || ext == '.db' || ext == '.bak') {
+      final tables = await backupRepository.readTablesFromSqliteFile(file);
+      return restoreFromTables(tables);
+    }
+
     final content = await file.readAsString();
     return restoreFromJson(content);
+  }
+
+  Future<List<LocalBackupFile>> listSavedBackups({
+    String? customDirectoryPath,
+  }) async {
+    final dirPath =
+        customDirectoryPath ?? (await getApplicationDocumentsDirectory()).path;
+    final dir = Directory(dirPath);
+    if (!await dir.exists()) return const [];
+
+    final files = dir
+        .listSync()
+        .whereType<File>()
+        .where((f) {
+          final name = p.basename(f.path);
+          return name.startsWith('backup_') && name.endsWith('.json');
+        })
+        .toList();
+
+    final results = <LocalBackupFile>[];
+    for (final file in files) {
+      try {
+        final stat = await file.stat();
+        var createdAt = stat.modified;
+        var totalRecords = 0;
+
+        try {
+          final raw = await file.readAsString();
+          final decoded = jsonDecode(raw);
+          if (decoded is Map<String, dynamic>) {
+            final exportDateStr = decoded['exportDate'] as String?;
+            if (exportDateStr != null) {
+              final parsed = DateTime.tryParse(exportDateStr);
+              if (parsed != null) createdAt = parsed;
+            }
+            final data = decoded['data'];
+            if (data is Map) {
+              for (final val in data.values) {
+                if (val is List) {
+                  totalRecords += val.length;
+                }
+              }
+            }
+          }
+        } catch (_) {
+          // Keep file metadata even if JSON metadata inspection fails.
+        }
+
+        results.add(
+          LocalBackupFile(
+            path: file.path,
+            fileName: p.basename(file.path),
+            createdAt: createdAt,
+            totalRecords: totalRecords,
+            fileSizeBytes: stat.size,
+          ),
+        );
+      } catch (_) {
+        // Ignore unreadable entries.
+      }
+    }
+
+    results.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    return results;
+  }
+
+  Future<void> deleteSavedBackup(File file) async {
+    if (await file.exists()) {
+      await file.delete();
+    }
   }
 
   Future<File> exportDatabaseFile({String? destinationPath}) async {

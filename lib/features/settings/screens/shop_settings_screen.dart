@@ -21,8 +21,8 @@ class _ShopSettingsScreenState extends ConsumerState<ShopSettingsScreen> {
   late final TextEditingController _servicesController;
   late final TextEditingController _upiIdController;
 
-  bool _initialized = false;
   bool _saving = false;
+  ProviderSubscription<AsyncValue<ShopSettings>>? _settingsSub;
 
   static final RegExp _upiRegex = RegExp(r'^[a-zA-Z0-9.\-_]{2,256}@[a-zA-Z]{2,64}$');
 
@@ -35,10 +35,28 @@ class _ShopSettingsScreenState extends ConsumerState<ShopSettingsScreen> {
     _addressController = TextEditingController();
     _servicesController = TextEditingController();
     _upiIdController = TextEditingController();
+
+    final initial = ref.read(shopSettingsProvider).asData?.value;
+    if (initial != null) {
+      _populateControllers(initial);
+    } else {
+      _settingsSub = ref.listenManual<AsyncValue<ShopSettings>>(
+        shopSettingsProvider,
+        (prev, next) {
+          final loaded = next.asData?.value;
+          if (loaded != null) {
+            _populateControllers(loaded);
+            _settingsSub?.close();
+            _settingsSub = null;
+          }
+        },
+      );
+    }
   }
 
   @override
   void dispose() {
+    _settingsSub?.close();
     _businessNameController.dispose();
     _ownerNameController.dispose();
     _phoneController.dispose();
@@ -49,15 +67,12 @@ class _ShopSettingsScreenState extends ConsumerState<ShopSettingsScreen> {
   }
 
   void _populateControllers(ShopSettings settings) {
-    if (!_initialized) {
-      _businessNameController.text = settings.businessName;
-      _ownerNameController.text = settings.ownerName;
-      _phoneController.text = settings.phone;
-      _addressController.text = settings.address;
-      _servicesController.text = settings.services;
-      _upiIdController.text = settings.upiId;
-      _initialized = true;
-    }
+    _businessNameController.text = settings.businessName;
+    _ownerNameController.text = settings.ownerName;
+    _phoneController.text = settings.phone;
+    _addressController.text = settings.address;
+    _servicesController.text = settings.services;
+    _upiIdController.text = settings.upiId;
   }
 
   Future<void> _saveChanges() async {
@@ -143,8 +158,6 @@ class _ShopSettingsScreenState extends ConsumerState<ShopSettingsScreen> {
           ),
         ),
         data: (settings) {
-          _populateControllers(settings);
-
           return SafeArea(
             child: Center(
               child: ConstrainedBox(
@@ -316,7 +329,7 @@ class _ShopSettingsScreenState extends ConsumerState<ShopSettingsScreen> {
                             labelText: 'Shop UPI ID (VPA)',
                             prefixIcon: const Icon(Icons.qr_code_2_rounded),
                             border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                            helperText: 'E.g. mestrymotors@okhdfcbank (enables bill QR payment)',
+                            helperText: 'E.g. myworkshop@okaxis (enables bill QR payment)',
                           ),
                           validator: (val) {
                             if (val == null || val.trim().isEmpty) {

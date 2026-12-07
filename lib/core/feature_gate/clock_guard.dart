@@ -10,6 +10,16 @@ class ClockGuard {
   ClockGuard(this.storage, {DateTime Function()? nowProvider})
       : _nowProvider = nowProvider ?? (() => DateTime.now().toUtc());
 
+  /// Pure read check without mutating the persisted high-water mark.
+  Future<bool> isClockValid() async {
+    final nowMs = _nowProvider().toUtc().millisecondsSinceEpoch;
+    final raw = await storage.read(_highWaterMarkKey);
+    final highWaterMarkMs = raw != null ? int.tryParse(raw) : null;
+    if (highWaterMarkMs == null) return true;
+    final allowedMinimumMs = highWaterMarkMs - skewTolerance.inMilliseconds;
+    return nowMs >= allowedMinimumMs;
+  }
+
   /// Checks whether the device clock appears to have been rolled back beyond
   /// [skewTolerance] relative to the persisted high-water mark.
   /// Returns `true` if clock is valid, `false` if rollback is detected.

@@ -102,15 +102,15 @@ void main() {
 
     expect(details.items.length, equals(2));
     final sparkPlugItem = details.items.firstWhere((i) => i.partId == part1.id);
-    expect(sparkPlugItem.partName, equals('SPARK PLUG'));
-    expect(sparkPlugItem.partNumber, equals('SP-101'));
+    expect(sparkPlugItem.partName, equals('spark plug'));
+    expect(sparkPlugItem.partNumber, equals('sp-101'));
     expect(sparkPlugItem.quantity, equals(4));
     expect(sparkPlugItem.priceEach, equals(350.0));
     expect(sparkPlugItem.lineTotal, equals(1400.0));
 
     final airFilterItem = details.items.firstWhere((i) => i.partId == part2.id);
-    expect(airFilterItem.partName, equals('AIR FILTER'));
-    expect(airFilterItem.partNumber, equals('AF-202'));
+    expect(airFilterItem.partName, equals('air filter'));
+    expect(airFilterItem.partNumber, equals('af-202'));
     expect(airFilterItem.quantity, equals(1));
     expect(airFilterItem.priceEach, equals(400.0));
     expect(airFilterItem.lineTotal, equals(400.0));

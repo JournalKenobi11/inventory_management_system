@@ -81,7 +81,7 @@ void main() {
       expect(details.customer.vehicleName, equals('Honda Activa 6G'));
       expect(details.totalAmount, equals(600.0)); // 350 + 250
       expect(details.items.length, equals(1));
-      expect(details.items.first.partName, equals('ENGINE OIL 4T'));
+      expect(details.items.first.partName, equals('engine oil 4t'));
 
       // Test date range outside today
       final pastResults = await billingService.getInvoicesInDateRange(

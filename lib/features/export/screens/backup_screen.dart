@@ -1,9 +1,14 @@
 import 'dart:io';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:path/path.dart' as p;
 
+import '../../../core/di/providers.dart';
+import '../../auth/auth.dart';
+import '../../sync/sync.dart';
+import '../models/export_models.dart';
 import '../providers/export_provider.dart';
 
 class BackupScreen extends ConsumerStatefulWidget {
@@ -14,16 +19,147 @@ class BackupScreen extends ConsumerStatefulWidget {
 }
 
 class _BackupScreenState extends ConsumerState<BackupScreen> {
-  final _jsonTextController = TextEditingController();
   bool _isProcessing = false;
+  List<LocalRecoverySource> _recoverySources = const [];
 
   @override
-  void dispose() {
-    _jsonTextController.dispose();
-    super.dispose();
+  void initState() {
+    super.initState();
+    Future.microtask(_scanLocalRecoverySources);
   }
 
-  Future<void> _handleCreateBackup() async {
+  Future<void> _scanLocalRecoverySources() async {
+    try {
+      final activeShopId = ref.read(activeShopIdProvider);
+      final sources = await ref
+          .read(legacyMigrationServiceProvider)
+          .findRecoverableDatabases(excludeShopId: activeShopId);
+      if (mounted) {
+        setState(() => _recoverySources = sources);
+      }
+    } catch (_) {
+      // Safe no-op if storage path is unavailable.
+    }
+  }
+
+  Future<void> _handleCloudSyncNow() async {
+    setState(() => _isProcessing = true);
+    try {
+      final result = await ref.read(syncControllerProvider.notifier).syncNow();
+      if (!mounted) return;
+      _showSnack(
+        'Cloud backup complete (uploaded ${result.pushedCount}, downloaded ${result.pulledCount}).',
+        color: Colors.green.shade800,
+      );
+    } catch (e) {
+      if (!mounted) return;
+      _showSnack('Cloud backup failed: $e', color: Colors.red);
+    } finally {
+      if (mounted) setState(() => _isProcessing = false);
+    }
+  }
+
+  Future<void> _handleRestoreFromCloud() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Restore All Data from Cloud?'),
+        content: const Text(
+          'This will upload any unsaved local changes first, then refresh all your customers, parts, invoices, and expenses from your online account.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Restore from Cloud'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    setState(() => _isProcessing = true);
+    try {
+      final result = await ref
+          .read(syncControllerProvider.notifier)
+          .restoreFromCloud();
+      if (!mounted) return;
+      _showSnack(
+        'Restored ${result.pulledCount} change(s) from the cloud.',
+        color: Colors.green.shade800,
+      );
+    } catch (e) {
+      if (!mounted) return;
+      _showSnack('Cloud restore failed: $e', color: Colors.red);
+    } finally {
+      if (mounted) setState(() => _isProcessing = false);
+    }
+  }
+
+  Future<void> _handleRecoverFromLocalSource(LocalRecoverySource source) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Restore Previous Workshop Data?'),
+        content: Text(
+          'Found ${source.recordCount} record(s) in "${source.label}".\n\n'
+          'Restoring will replace your current empty/active shop data on this phone with these records and queue them to sync to your account.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Restore Data'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    setState(() => _isProcessing = true);
+    try {
+      final migration = ref.read(legacyMigrationServiceProvider);
+      final tables = await migration.readBackupTablesFromFile(source.path);
+      final result = await ref
+          .read(backupControllerProvider.notifier)
+          .restoreFromTables(tables);
+
+      final syncRepo = ref.read(syncRepositoryProvider);
+      for (final entry
+          in LegacyMigrationService.syncEntityTypesByBackupTable.entries) {
+        final rows = tables[entry.key] ?? const [];
+        for (final row in rows) {
+          final entityId = (row['id'] ?? row['name'] ?? '').toString();
+          if (entityId.isEmpty) continue;
+          await syncRepo.enqueueMutation(
+            entityType: entry.value,
+            entityId: entityId,
+            operation: 'upsert',
+            payload: row,
+          );
+        }
+      }
+      ref.read(syncServiceProvider).scheduleDebouncedSync(
+            delay: const Duration(milliseconds: 200),
+          );
+
+      if (!mounted) return;
+      _showSnack(result.message, color: Colors.green.shade800);
+    } catch (e) {
+      if (!mounted) return;
+      _showSnack('Recovery failed: $e', color: Colors.red);
+    } finally {
+      if (mounted) setState(() => _isProcessing = false);
+    }
+  }
+
+  Future<void> _handleSaveAndShareBackup() async {
     setState(() => _isProcessing = true);
     try {
       final summary = await ref
@@ -32,32 +168,23 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
 
       if (!mounted) return;
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'Backup created (${summary.totalRecords} records across ${summary.tableCounts.length} tables)',
-          ),
-          backgroundColor: Colors.green.shade800,
-          action: summary.filePath != null
-              ? SnackBarAction(
-                  label: 'Share',
-                  textColor: Colors.white,
-                  onPressed: () {
-                    final file = File(summary.filePath!);
-                    ref.read(shareServiceProvider).shareBackupFile(file);
-                  },
-                )
-              : null,
-        ),
+      if (summary.filePath != null) {
+        await ref
+            .read(shareServiceProvider)
+            .shareBackupFile(
+              File(summary.filePath!),
+              subject: 'Workshop Backup (${summary.totalRecords} records)',
+            );
+      }
+
+      if (!mounted) return;
+      _showSnack(
+        'Backup saved (${summary.totalRecords} records).',
+        color: Colors.green.shade800,
       );
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Failed to create backup: $e'),
-          backgroundColor: Colors.red,
-        ),
-      );
+      _showSnack('Failed to create backup: $e', color: Colors.red);
     } finally {
       if (mounted) setState(() => _isProcessing = false);
     }
@@ -74,83 +201,80 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
 
       await ref
           .read(shareServiceProvider)
-          .shareBackupFile(backupFile, subject: 'Garage SQLite Database File');
+          .shareBackupFile(backupFile, subject: 'Workshop Database File');
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Failed to export SQLite database: $e'),
-          backgroundColor: Colors.red,
-        ),
-      );
+      _showSnack('Failed to export database file: $e', color: Colors.red);
     } finally {
       if (mounted) setState(() => _isProcessing = false);
     }
   }
 
-  Future<void> _handleRestoreFromJsonDialog() async {
+  Future<void> _handlePickFileToRestore() async {
+    final picked = await FilePicker.pickFiles(
+      dialogTitle: 'Choose a backup file (.json or .sqlite)',
+      type: FileType.any,
+    );
+    if (picked.isEmpty) return;
+
+    final filePath = picked.first.path;
+    if (filePath == null || filePath.isEmpty) {
+      if (mounted) {
+        _showSnack('Could not read the selected file path.', color: Colors.red);
+      }
+      return;
+    }
+
+    final ext = p.extension(filePath).toLowerCase();
+    if (ext != '.json' && ext != '.sqlite' && ext != '.db' && ext != '.bak') {
+      if (mounted) {
+        _showSnack(
+          'Please pick a .json or .sqlite backup file.',
+          color: Colors.red,
+        );
+      }
+      return;
+    }
+
+    if (!mounted) return;
+    await _confirmAndRestoreFile(File(filePath));
+  }
+
+  Future<void> _confirmAndRestoreFile(File file) async {
+    final fileName = p.basename(file.path);
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Restore Database'),
-        content: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 500),
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Paste your backup JSON content below. WARNING: Restoring will overwrite all current local data with the backup records.',
-                  style: TextStyle(fontSize: 13, color: Colors.redAccent),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: _jsonTextController,
-                  maxLines: 8,
-                  decoration: const InputDecoration(
-                    hintText: 'Paste backup JSON here...',
-                    border: OutlineInputBorder(),
-                  ),
-                ),
-              ],
-            ),
-          ),
+        title: const Text('Restore from Backup File?'),
+        content: Text(
+          'Selected file: "$fileName"\n\n'
+          'Restoring will replace your current local workshop data with the records inside this file.',
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(false),
             child: const Text('Cancel'),
           ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
+          FilledButton(
+            style: FilledButton.styleFrom(
               backgroundColor: Colors.red.shade700,
             ),
             onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text(
-              'Confirm Restore',
-              style: TextStyle(color: Colors.white),
-            ),
+            child: const Text('Restore Now'),
           ),
         ],
       ),
     );
-
-    if (confirmed != true) return;
-
-    final content = _jsonTextController.text.trim();
-    if (content.isEmpty) return;
+    if (confirmed != true || !mounted) return;
 
     setState(() => _isProcessing = true);
     try {
       final result = await ref
           .read(backupControllerProvider.notifier)
-          .restoreFromJsonString(content);
+          .restoreFromFile(file);
 
       if (!mounted) return;
-
-      _jsonTextController.clear();
-      showDialog(
+      await showDialog<void>(
         context: context,
         builder: (ctx) => AlertDialog(
           title: const Text('Restore Successful'),
@@ -165,42 +289,42 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
       );
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Failed to restore: $e'),
-          backgroundColor: Colors.red,
-        ),
-      );
+      _showSnack('Failed to restore file: $e', color: Colors.red);
     } finally {
       if (mounted) setState(() => _isProcessing = false);
     }
   }
 
-  Future<void> _copyBackupJsonToClipboard() async {
-    setState(() => _isProcessing = true);
-    try {
-      final json = await ref
-          .read(backupServiceProvider)
-          .exportBackupJsonString();
-      await Clipboard.setData(ClipboardData(text: json));
+  Future<void> _handleDeleteSavedBackup(LocalBackupFile backup) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Delete Saved Backup?'),
+        content: Text(
+          'Delete "${backup.fileName}" from this phone? This cannot be undone.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: Colors.red.shade700,
+            ),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
 
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Backup JSON copied to clipboard.'),
-          backgroundColor: Colors.green,
-        ),
-      );
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Failed to copy backup: $e'),
-          backgroundColor: Colors.red,
-        ),
-      );
-    } finally {
-      if (mounted) setState(() => _isProcessing = false);
+    await ref
+        .read(backupControllerProvider.notifier)
+        .deleteSavedBackup(File(backup.path));
+    if (mounted) {
+      _showSnack('Deleted ${backup.fileName}', color: Colors.grey.shade800);
     }
   }
 
@@ -211,20 +335,13 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
           .read(backupControllerProvider.notifier)
           .seedExtremeFakeData();
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Successfully seeded $count extreme fake records!'),
-          backgroundColor: Colors.deepPurple,
-        ),
+      _showSnack(
+        'Successfully seeded $count extreme fake records!',
+        color: Colors.deepPurple,
       );
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Failed to seed fake data: $e'),
-          backgroundColor: Colors.red,
-        ),
-      );
+      _showSnack('Failed to seed fake data: $e', color: Colors.red);
     } finally {
       if (mounted) setState(() => _isProcessing = false);
     }
@@ -237,28 +354,76 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
           .read(backupControllerProvider.notifier)
           .deleteFakeData();
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Cleanly deleted $count fake records. Real data intact.'),
-          backgroundColor: Colors.green.shade800,
-        ),
+      _showSnack(
+        'Cleanly deleted $count fake records. Real data intact.',
+        color: Colors.green.shade800,
       );
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Failed to delete fake data: $e'),
-          backgroundColor: Colors.red,
-        ),
-      );
+      _showSnack('Failed to delete fake data: $e', color: Colors.red);
     } finally {
       if (mounted) setState(() => _isProcessing = false);
     }
   }
 
+  void _showSnack(String message, {required Color color}) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message), backgroundColor: color),
+    );
+  }
+
+  String _formatDateTime(DateTime dt) {
+    final local = dt.toLocal();
+    const months = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
+    final hour12 = local.hour % 12 == 0 ? 12 : local.hour % 12;
+    final minute = local.minute.toString().padLeft(2, '0');
+    final period = local.hour >= 12 ? 'PM' : 'AM';
+    return '${months[local.month - 1]} ${local.day}, ${local.year} • $hour12:$minute $period';
+  }
+
+  String _formatBytes(int bytes) {
+    if (bytes < 1024) return '$bytes B';
+    if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)} KB';
+    return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
+  }
+
   @override
   Widget build(BuildContext context) {
-    final backupSummary = ref.watch(backupControllerProvider).value;
+    final syncState = ref.watch(syncControllerProvider).value;
+    final savedBackupsAsync = ref.watch(savedBackupsProvider);
+
+    String syncStatusText = 'Your data backs up automatically when online.';
+    if (syncState is SyncIdle) {
+      final pendingNote = syncState.pendingCount > 0
+          ? ' (${syncState.pendingCount} waiting to upload)'
+          : '';
+      if (syncState.lastSyncAt != null) {
+        final parsed = DateTime.tryParse(syncState.lastSyncAt!);
+        final formatted =
+            parsed != null ? _formatDateTime(parsed) : syncState.lastSyncAt!;
+        syncStatusText = 'Last synced: $formatted$pendingNote';
+      } else {
+        syncStatusText = 'Not synced yet$pendingNote';
+      }
+    } else if (syncState is SyncOffline) {
+      syncStatusText =
+          'Offline (${syncState.pendingCount} change(s) saved on phone)';
+    } else if (syncState is SyncError) {
+      syncStatusText = 'Last sync had an issue (${syncState.pendingCount} pending)';
+    }
 
     return Scaffold(
       appBar: AppBar(title: const Text('Backup & Restore')),
@@ -280,42 +445,107 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
                 : ListView(
                     padding: const EdgeInsets.all(16),
                     children: [
+                      // 1. Cloud Backup
+                      const Text(
+                        'Cloud Backup (Automatic)',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
                       Card(
-                        elevation: 2,
                         child: Padding(
-                          padding: const EdgeInsets.all(16.0),
+                          padding: const EdgeInsets.all(16),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Row(
                                 children: [
                                   Icon(
-                                    Icons.shield_outlined,
+                                    Icons.cloud_done_outlined,
                                     color: Colors.blue.shade700,
                                   ),
                                   const SizedBox(width: 8),
-                                  const Text(
-                                    'Offline Data Safety',
-                                    style: TextStyle(
-                                      fontSize: 16,
-                                      fontWeight: FontWeight.bold,
+                                  Expanded(
+                                    child: Text(
+                                      syncStatusText,
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w500,
+                                      ),
                                     ),
                                   ),
                                 ],
                               ),
-                              const SizedBox(height: 8),
-                              const Text(
-                                'Your data is stored securely on your local device. Regularly creating backups protects your business records, invoices, and stock history.',
-                                style: TextStyle(fontSize: 13, color: Colors.black87),
+                              const SizedBox(height: 12),
+                              Wrap(
+                                spacing: 12,
+                                runSpacing: 8,
+                                children: [
+                                  FilledButton.icon(
+                                    onPressed: _handleCloudSyncNow,
+                                    icon: const Icon(Icons.sync, size: 18),
+                                    label: const Text('Back Up Now'),
+                                  ),
+                                  OutlinedButton.icon(
+                                    onPressed: _handleRestoreFromCloud,
+                                    icon: const Icon(
+                                      Icons.cloud_download_outlined,
+                                      size: 18,
+                                    ),
+                                    label: const Text('Restore from Cloud'),
+                                  ),
+                                ],
                               ),
                             ],
                           ),
                         ),
                       ),
-                      const SizedBox(height: 16),
+                      const SizedBox(height: 20),
+
+                      // 2. Previous Workshop Data Recovery (if detected)
+                      if (_recoverySources.isNotEmpty) ...[
+                        const Text(
+                          'Recover Previous Workshop Data',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Card(
+                          color: Colors.amber.shade50,
+                          child: Column(
+                            children: _recoverySources.map((src) {
+                              return ListTile(
+                                leading: CircleAvatar(
+                                  backgroundColor: Colors.amber.shade200,
+                                  child: const Icon(Icons.restore_page_outlined),
+                                ),
+                                title: Text(src.label),
+                                subtitle: Text(
+                                  '${src.recordCount} record(s) found on this phone',
+                                ),
+                                trailing: FilledButton.icon(
+                                  onPressed: () =>
+                                      _handleRecoverFromLocalSource(src),
+                                  icon: const Icon(Icons.restore, size: 18),
+                                  label: const Text('Restore'),
+                                ),
+                              );
+                            }).toList(),
+                          ),
+                        ),
+                        const SizedBox(height: 20),
+                      ],
+
+                      // 3. Phone / WhatsApp File Backup & Restore
                       const Text(
-                        'Create Backup',
-                        style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                        'Phone & WhatsApp Backup',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
                       const SizedBox(height: 8),
                       Card(
@@ -323,31 +553,34 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
                           children: [
                             ListTile(
                               leading: const CircleAvatar(
-                                child: Icon(Icons.cloud_upload_outlined),
+                                child: Icon(Icons.share_outlined),
                               ),
-                              title: const Text('Export JSON Backup'),
+                              title: const Text('Save & Share Backup File'),
                               subtitle: const Text(
-                                'Creates a structured backup file of all customers, parts, invoices & expenses.',
+                                'Save a backup copy and send it to WhatsApp, Google Drive, or Files.',
                               ),
-                              trailing: ElevatedButton.icon(
-                                onPressed: _handleCreateBackup,
-                                icon: const Icon(Icons.file_download, size: 18),
-                                label: const Text('Export'),
+                              trailing: FilledButton.tonalIcon(
+                                onPressed: _handleSaveAndShareBackup,
+                                icon: const Icon(Icons.send_outlined, size: 18),
+                                label: const Text('Share'),
                               ),
                             ),
                             const Divider(height: 1),
                             ListTile(
                               leading: const CircleAvatar(
-                                child: Icon(Icons.copy_outlined),
+                                child: Icon(Icons.folder_open_outlined),
                               ),
-                              title: const Text('Copy Backup JSON'),
+                              title: const Text('Choose Backup File to Restore'),
                               subtitle: const Text(
-                                'Copy full backup text to clipboard',
+                                'Pick a .json or .sqlite backup file from Downloads, Drive, or WhatsApp.',
                               ),
-                              trailing: TextButton.icon(
-                                onPressed: _copyBackupJsonToClipboard,
-                                icon: const Icon(Icons.copy, size: 18),
-                                label: const Text('Copy'),
+                              trailing: FilledButton.icon(
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: Colors.red.shade700,
+                                ),
+                                onPressed: _handlePickFileToRestore,
+                                icon: const Icon(Icons.upload_file, size: 18),
+                                label: const Text('Pick File'),
                               ),
                             ),
                             const Divider(height: 1),
@@ -355,85 +588,114 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
                               leading: const CircleAvatar(
                                 child: Icon(Icons.storage_outlined),
                               ),
-                              title: const Text('Export SQLite Database File'),
+                              title: const Text('Export Raw Database (.sqlite)'),
                               subtitle: const Text(
-                                'Exports raw .sqlite database file to share via WhatsApp/Drive.',
+                                'Share the raw database file for technical support or archiving.',
                               ),
                               trailing: OutlinedButton.icon(
                                 onPressed: _handleShareDatabaseFile,
                                 icon: const Icon(Icons.share, size: 18),
-                                label: const Text('Share'),
+                                label: const Text('Export'),
                               ),
                             ),
                           ],
                         ),
                       ),
-                      const SizedBox(height: 24),
-                      if (backupSummary != null) ...[
-                        const Text(
-                          'Last Backup Details',
-                          style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-                        ),
-                        const SizedBox(height: 8),
-                        Card(
-                          child: Padding(
-                            padding: const EdgeInsets.all(16.0),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'Generated: ${backupSummary.exportDate}',
-                                  style: const TextStyle(fontWeight: FontWeight.bold),
-                                ),
-                                Text('Total Records: ${backupSummary.totalRecords}'),
-                                const Divider(),
-                                Wrap(
-                                  spacing: 8,
-                                  runSpacing: 4,
-                                  children: backupSummary.tableCounts.entries
-                                      .map(
-                                        (e) =>
-                                            Chip(label: Text('${e.key}: ${e.value}')),
-                                      )
-                                      .toList(),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 24),
-                      ],
+                      const SizedBox(height: 20),
+
+                      // 4. Saved Backups on This Phone
                       const Text(
-                        'Restore Database',
+                        'Saved Backups on This Phone',
                         style: TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.bold,
-                          color: Colors.redAccent,
                         ),
                       ),
                       const SizedBox(height: 8),
-                      Card(
-                        child: ListTile(
-                          leading: const CircleAvatar(
-                            backgroundColor: Colors.red,
-                            foregroundColor: Colors.white,
-                            child: Icon(Icons.restore),
-                          ),
-                          title: const Text('Restore from JSON Backup'),
-                          subtitle: const Text(
-                            'Re-import and validate previously exported backup data.',
-                          ),
-                          trailing: ElevatedButton(
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: Colors.red.shade700,
-                              foregroundColor: Colors.white,
-                            ),
-                            onPressed: _handleRestoreFromJsonDialog,
-                            child: const Text('Restore'),
+                      savedBackupsAsync.when(
+                        loading: () => const Card(
+                          child: Padding(
+                            padding: EdgeInsets.all(16),
+                            child: Center(child: CircularProgressIndicator()),
                           ),
                         ),
+                        error: (e, _) => Card(
+                          child: Padding(
+                            padding: const EdgeInsets.all(16),
+                            child: Text('Could not load saved backups: $e'),
+                          ),
+                        ),
+                        data: (backups) {
+                          if (backups.isEmpty) {
+                            return const Card(
+                              child: Padding(
+                                padding: EdgeInsets.all(16),
+                                child: Text(
+                                  'No local backup files saved yet. Tap "Save & Share Backup File" above to create one.',
+                                  style: TextStyle(color: Colors.black54),
+                                ),
+                              ),
+                            );
+                          }
+                          return Card(
+                            child: Column(
+                              children: [
+                                for (var i = 0; i < backups.length; i++) ...[
+                                  if (i > 0) const Divider(height: 1),
+                                  ListTile(
+                                    leading: const CircleAvatar(
+                                      child: Icon(Icons.history),
+                                    ),
+                                    title: Text(
+                                      _formatDateTime(backups[i].createdAt),
+                                    ),
+                                    subtitle: Text(
+                                      '${backups[i].totalRecords} records • ${_formatBytes(backups[i].fileSizeBytes)}',
+                                    ),
+                                    trailing: Wrap(
+                                      spacing: 4,
+                                      children: [
+                                        IconButton(
+                                          tooltip: 'Share',
+                                          icon: const Icon(Icons.share_outlined),
+                                          onPressed: () {
+                                            ref
+                                                .read(shareServiceProvider)
+                                                .shareBackupFile(
+                                                  File(backups[i].path),
+                                                );
+                                          },
+                                        ),
+                                        TextButton(
+                                          onPressed: () =>
+                                              _confirmAndRestoreFile(
+                                                File(backups[i].path),
+                                              ),
+                                          child: const Text('Restore'),
+                                        ),
+                                        IconButton(
+                                          tooltip: 'Delete',
+                                          icon: const Icon(
+                                            Icons.delete_outline,
+                                            color: Colors.red,
+                                          ),
+                                          onPressed: () =>
+                                              _handleDeleteSavedBackup(
+                                                backups[i],
+                                              ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          );
+                        },
                       ),
                       const SizedBox(height: 24),
+
+                      // 5. QA & Stress Testing
                       const Text(
                         'QA & Stress Testing (Tracked Fake Data)',
                         style: TextStyle(
@@ -451,7 +713,10 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
                             children: [
                               const Text(
                                 'Populate the app with extreme long names, huge currency values, and large quantities (all prefixed with [FAKE] and ID fake_*) to stress-test UI formatting and overflow boundaries. Delete whenever satisfied.',
-                                style: TextStyle(fontSize: 12, color: Colors.grey),
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: Colors.grey,
+                                ),
                               ),
                               const SizedBox(height: 12),
                               Wrap(
@@ -464,8 +729,14 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
                                     onPressed: _handleSeedFakeData,
                                   ),
                                   OutlinedButton.icon(
-                                    icon: const Icon(Icons.delete_sweep_rounded, color: Colors.red),
-                                    label: const Text('Delete All Fake Data', style: TextStyle(color: Colors.red)),
+                                    icon: const Icon(
+                                      Icons.delete_sweep_rounded,
+                                      color: Colors.red,
+                                    ),
+                                    label: const Text(
+                                      'Delete All Fake Data',
+                                      style: TextStyle(color: Colors.red),
+                                    ),
                                     onPressed: _handleDeleteFakeData,
                                   ),
                                 ],

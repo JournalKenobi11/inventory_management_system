@@ -9,19 +9,19 @@ import '../services/customer_service.dart';
 
 final customerRepositoryProvider = Provider<CustomerRepository>((ref) {
   return SqliteCustomerRepository(
-    ref.read(appDatabaseProvider),
+    ref.watch(appDatabaseProvider),
   );
 });
 
 final customerServiceProvider = Provider<CustomerService>((ref) {
   return CustomerService(
-    ref.read(customerRepositoryProvider),
+    ref.watch(customerRepositoryProvider),
     hasBillingHistory: (customerId) async {
       final serviceRepo = ref.read(serviceRepositoryProvider);
       final services = await serviceRepo.getByCustomerId(customerId);
       return services.isNotEmpty;
     },
-    remoteDeleteGateway: ref.read(remoteDeleteGatewayProvider),
+    remoteDeleteGateway: ref.watch(remoteDeleteGatewayProvider),
     featureGate: ref.watch(featureGateServiceProvider),
   );
 });
@@ -37,7 +37,7 @@ class CustomerNotifier extends AsyncNotifier<List<Customer>> {
 
   @override
   Future<List<Customer>> build() async {
-    return service.getCustomers();
+    return ref.watch(customerServiceProvider).getCustomers();
   }
 
   Future<void> loadCustomers() async {

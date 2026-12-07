@@ -288,7 +288,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.e) : super();
 
   @override
-  int get schemaVersion => 8;
+  int get schemaVersion => 9;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -397,6 +397,59 @@ class AppDatabase extends _$AppDatabase {
         await m.addColumn(counters, counters.isDeleted);
         await m.addColumn(shopSettingsTable, shopSettingsTable.updatedAt);
         await m.addColumn(shopSettingsTable, shopSettingsTable.isDeleted);
+      }
+      if (from < 9) {
+        final allParts = await select(parts).get();
+        final grouped = <String, List<Part>>{};
+        for (final row in allParts) {
+          grouped
+              .putIfAbsent(row.partNumber.trim().toLowerCase(), () => [])
+              .add(row);
+        }
+
+        // Pass 1: Deduplicate case-insensitive duplicates and remap FKs
+        final canonicalRows = <Part>[];
+        for (final entry in grouped.entries) {
+          final group = entry.value;
+          group.sort((a, b) {
+            final aLower = a.partNumber == entry.key ? 0 : 1;
+            final bLower = b.partNumber == entry.key ? 0 : 1;
+            return aLower.compareTo(bLower);
+          });
+          final canonical = group.first;
+          canonicalRows.add(canonical);
+
+          for (final dup in group.skip(1)) {
+            await (update(purchases)..where((t) => t.partId.equals(dup.id)))
+                .write(PurchasesCompanion(partId: Value(canonical.id)));
+            await (update(serviceParts)..where((t) => t.partId.equals(dup.id)))
+                .write(ServicePartsCompanion(partId: Value(canonical.id)));
+            await (update(stockMovements)
+                  ..where((t) => t.partId.equals(dup.id)))
+                .write(StockMovementsCompanion(partId: Value(canonical.id)));
+            await (delete(parts)..where((t) => t.id.equals(dup.id))).go();
+          }
+        }
+
+        // Pass 2: Normalize all remaining parts to lowercase
+        for (final row in canonicalRows) {
+          final lowerNum = row.partNumber.trim().toLowerCase();
+          final lowerName = row.partName.trim().toLowerCase();
+          final lowerCat = row.category?.trim().toLowerCase();
+          if (row.partNumber != lowerNum ||
+              row.partName != lowerName ||
+              row.category != lowerCat) {
+            await (update(parts)..where((t) => t.id.equals(row.id))).write(
+              PartsCompanion(
+                partNumber: Value(lowerNum),
+                partName: Value(lowerName),
+                category: (lowerCat == null || lowerCat.isEmpty)
+                    ? const Value(null)
+                    : Value(lowerCat),
+              ),
+            );
+          }
+        }
       }
     },
   );

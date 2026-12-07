@@ -26,42 +26,42 @@ import '../services/dashboard_service.dart';
 final dashboardInvoiceRepositoryProvider =
     Provider<InvoiceRepository>((ref) {
   return SqliteInvoiceRepository(
-    ref.read(appDatabaseProvider),
+    ref.watch(appDatabaseProvider),
   );
 });
 
 final dashboardServiceRepositoryProvider =
     Provider<ServiceRepository>((ref) {
   return SqliteServiceRepository(
-    ref.read(appDatabaseProvider),
+    ref.watch(appDatabaseProvider),
   );
 });
 
 final dashboardServicePartRepositoryProvider =
     Provider<ServicePartRepository>((ref) {
   return SqliteServicePartRepository(
-    ref.read(appDatabaseProvider),
+    ref.watch(appDatabaseProvider),
   );
 });
 
 final dashboardExpenseRepositoryProvider =
     Provider<ExpenseRepository>((ref) {
   return SqliteExpenseRepository(
-    ref.read(appDatabaseProvider),
+    ref.watch(appDatabaseProvider),
   );
 });
 
 final dashboardSalaryPaymentRepositoryProvider =
     Provider<SalaryPaymentRepository>((ref) {
   return SqliteSalaryPaymentRepository(
-    ref.read(appDatabaseProvider),
+    ref.watch(appDatabaseProvider),
   );
 });
 
 final dashboardPartRepositoryProvider =
     Provider<PartRepository>((ref) {
   return SqlitePartRepository(
-    ref.read(appDatabaseProvider),
+    ref.watch(appDatabaseProvider),
   );
 });
 
@@ -69,21 +69,21 @@ final dashboardServiceProvider =
     Provider<DashboardService>((ref) {
   return DashboardService(
     invoiceRepository:
-        ref.read(dashboardInvoiceRepositoryProvider),
+        ref.watch(dashboardInvoiceRepositoryProvider),
     serviceRepository:
-        ref.read(dashboardServiceRepositoryProvider),
+        ref.watch(dashboardServiceRepositoryProvider),
     servicePartRepository:
-        ref.read(
+        ref.watch(
           dashboardServicePartRepositoryProvider,
         ),
     expenseRepository:
-        ref.read(dashboardExpenseRepositoryProvider),
+        ref.watch(dashboardExpenseRepositoryProvider),
     salaryPaymentRepository:
-        ref.read(
+        ref.watch(
           dashboardSalaryPaymentRepositoryProvider,
         ),
     partRepository:
-        ref.read(dashboardPartRepositoryProvider),
+        ref.watch(dashboardPartRepositoryProvider),
     purchaseService:
         ref.watch(purchaseServiceProvider),
   );
@@ -94,7 +94,7 @@ final dashboardProvider = FutureProvider.family<
     DashboardDateRange>(
   (ref, range) {
     return ref
-        .read(dashboardServiceProvider)
+        .watch(dashboardServiceProvider)
         .getSummary(range);
   },
 );

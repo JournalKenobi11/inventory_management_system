@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../billing/billing.dart';
 import '../models/customer.dart';
+import '../widgets/long_press_copy.dart';
 import 'customer_detail_screen.dart';
 
 /// Modal bottom sheet displaying a quick summary of completed services and total
@@ -96,32 +97,43 @@ class CustomerQuickServiceSheet extends ConsumerWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
-                            customer.name,
-                            style: theme.textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.bold,
+                          LongPressCopy(
+                            valueToCopy: customer.name,
+                            label: 'name',
+                            child: Text(
+                              customer.name,
+                              style: theme.textTheme.titleMedium?.copyWith(
+                                fontWeight: FontWeight.bold,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                             ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
                           ),
                           const SizedBox(height: 2),
                           Row(
                             children: [
-                              Flexible(
+                              LongPressCopy(
+                                valueToCopy: customer.mobile,
+                                label: 'mobile',
                                 child: Text(
-                                  [
-                                    customer.mobile,
-                                    if (customer.vehicleName != null &&
-                                        customer.vehicleName!.trim().isNotEmpty)
-                                      customer.vehicleName!.trim(),
-                                  ].join(' • '),
+                                  customer.mobile,
                                   style: theme.textTheme.bodySmall?.copyWith(
                                     color: theme.colorScheme.onSurfaceVariant,
                                   ),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
                                 ),
                               ),
+                              if (customer.vehicleName != null &&
+                                  customer.vehicleName!.trim().isNotEmpty)
+                                Flexible(
+                                  child: Text(
+                                    ' • ${customer.vehicleName!.trim()}',
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      color: theme.colorScheme.onSurfaceVariant,
+                                    ),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
                             ],
                           ),
                         ],

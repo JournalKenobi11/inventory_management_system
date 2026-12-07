@@ -5,6 +5,15 @@ import 'clock_guard.dart';
 import 'entitlement_token.dart';
 import 'feature_key.dart';
 
+enum GateLockReason {
+  deviceReplaced,
+  clockRollback,
+  missingToken,
+  invalidSignature,
+  shopMismatch,
+  graceExpired,
+}
+
 class GateEvaluation {
   final EntitlementTokenPayload? payload;
   final bool isValidSignature;
@@ -24,13 +33,21 @@ class GateEvaluation {
     this.isShopMismatch = false,
   });
 
-  bool get isReadOnly =>
-      !isValidSignature ||
-      isGraceExpired ||
-      isClockRollbackDetected ||
-      isDeviceReplaced ||
-      isShopMismatch ||
-      payload == null;
+  GateLockReason? get lockReason {
+    if (isDeviceReplaced) return GateLockReason.deviceReplaced;
+    if (isClockRollbackDetected) return GateLockReason.clockRollback;
+    if (payload == null) {
+      return isValidSignature
+          ? GateLockReason.missingToken
+          : GateLockReason.invalidSignature;
+    }
+    if (!isValidSignature) return GateLockReason.invalidSignature;
+    if (isShopMismatch) return GateLockReason.shopMismatch;
+    if (isGraceExpired) return GateLockReason.graceExpired;
+    return null;
+  }
+
+  bool get isReadOnly => lockReason != null;
 
   bool get isSubscriptionActive =>
       payload != null &&
@@ -92,7 +109,7 @@ class FeatureGateService {
       );
     }
 
-    final clockOk = await clockGuard.checkAndAdvance();
+    final clockOk = await clockGuard.isClockValid();
     final token = await storage.read(entitlementTokenStorageKey);
     if (token == null || token.isEmpty) {
       return GateEvaluation(

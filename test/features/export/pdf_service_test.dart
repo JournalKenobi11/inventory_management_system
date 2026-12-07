@@ -221,18 +221,11 @@ void main() {
     );
 
     expect(pdfData.garageName, equals(EstablishmentConfig.name));
-    expect(pdfData.garageName, equals('Mestry Motors'));
+    expect(pdfData.garageName, equals('My Workshop'));
     expect(pdfData.garageServices, equals(EstablishmentConfig.services));
-    expect(pdfData.garageServices, equals('E-BIKE sales and services'));
+    expect(pdfData.garageServices, equals('Vehicle sales and services'));
     expect(pdfData.garagePhone, equals(EstablishmentConfig.phone));
-    expect(pdfData.garagePhone, equals('9359664276'));
     expect(pdfData.garageAddress, equals(EstablishmentConfig.address));
-    expect(
-      pdfData.garageAddress,
-      equals(
-        'Gala No. 1, Siddhi Sagar Apartments, Entry Gate Road, Dahanu East, Dist- Palghar',
-      ),
-    );
 
     final bytes = await pdfService.generateInvoicePdf(pdfData);
     expect(bytes, isNotEmpty);

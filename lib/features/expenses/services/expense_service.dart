@@ -46,14 +46,6 @@ class ExpenseService {
       );
     }
 
-    if (isPersonal &&
-        connectivityService != null &&
-        !await connectivityService!.isOnline()) {
-      throw NetworkRequiredException(
-        'Personal expenses require an active internet connection.',
-      );
-    }
-
     final trimmedNote = note?.trim();
 
     final expense = Expense(

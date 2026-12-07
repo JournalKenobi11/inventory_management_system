@@ -10,6 +10,13 @@ import '../../../database/app_database.dart';
 import '../../export/repositories/sqlite/sqlite_backup_repository.dart';
 import '../../settings/models/shop_settings.dart';
 
+enum LegacyMigrationPhase {
+  notStarted,
+  copied,
+  queued,
+  completed,
+}
+
 class LegacyShopPreview {
   final bool hasLegacyDatabase;
   final int totalRecords;
@@ -39,12 +46,40 @@ class LegacyMigrationResult {
   });
 }
 
-typedef PersonalFinanceImporter = Future<void> Function(
-  Map<String, List<Map<String, dynamic>>> payload,
-);
+class LocalRecoverySource {
+  final String path;
+  final String label;
+  final int recordCount;
+  final DateTime modifiedAt;
+
+  const LocalRecoverySource({
+    required this.path,
+    required this.label,
+    required this.recordCount,
+    required this.modifiedAt,
+  });
+}
 
 class LegacyMigrationService {
   static const String legacyDbFileName = 'inventory_management.sqlite';
+  static const String migrationLedgerFileName = '.migration_state.json';
+
+  static const Map<String, String> syncEntityTypesByBackupTable = {
+    'customers': 'customer',
+    'parts': 'part',
+    'purchases': 'purchase',
+    'serviceJobs': 'service_job',
+    'serviceParts': 'service_part',
+    'invoices': 'invoice',
+    'stockMovements': 'stock_movement',
+    'expenses': 'expense',
+    'employees': 'employee',
+    'salaryPayments': 'salary_payment',
+    'attendances': 'attendance',
+    'counters': 'counter',
+    'personalFinanceAccounts': 'personal_finance_account',
+    'personalFinanceTransactions': 'personal_finance_transaction',
+  };
 
   Future<String> _resolveDir(String? customDirPath) async {
     if (customDirPath != null && customDirPath.isNotEmpty) {
@@ -52,6 +87,23 @@ class LegacyMigrationService {
     }
     final dir = await getApplicationDocumentsDirectory();
     return dir.path;
+  }
+
+  Future<int> _countBusinessRecords(AppDatabase db) async {
+    final customersCount = (await db.select(db.customers).get()).length;
+    final partsCount = (await db.select(db.parts).get()).length;
+    final invoicesCount = (await db.select(db.invoices).get()).length;
+    final expensesCount = (await db.select(db.expenses).get()).length;
+    final employeesCount = (await db.select(db.employees).get()).length;
+    final pfTxCount =
+        (await db.select(db.personalFinanceTransactions).get()).length;
+
+    return customersCount +
+        partsCount +
+        invoicesCount +
+        expensesCount +
+        employeesCount +
+        pfTxCount;
   }
 
   Future<LegacyShopPreview> detectLegacyDatabase({
@@ -65,20 +117,7 @@ class LegacyMigrationService {
 
     final db = AppDatabase.forTesting(NativeDatabase(legacyFile));
     try {
-      final customersCount = (await db.select(db.customers).get()).length;
-      final partsCount = (await db.select(db.parts).get()).length;
-      final invoicesCount = (await db.select(db.invoices).get()).length;
-      final expensesCount = (await db.select(db.expenses).get()).length;
-      final employeesCount = (await db.select(db.employees).get()).length;
-      final pfTxCount =
-          (await db.select(db.personalFinanceTransactions).get()).length;
-
-      final total = customersCount +
-          partsCount +
-          invoicesCount +
-          expensesCount +
-          employeesCount +
-          pfTxCount;
+      final total = await _countBusinessRecords(db);
 
       if (total == 0) {
         return LegacyShopPreview.none;
@@ -106,18 +145,72 @@ class LegacyMigrationService {
     }
   }
 
-  /// Copies `inventory_management.sqlite` to `shop_<shopId>.sqlite`, runs Drift
-  /// migration (v7 -> v8), queues all synced business rows into `sync_outbox`
-  /// in dependency order, exports legacy Personal Finance rows via
-  /// [importPersonalFinance], and renames the legacy DB to `.migrated.bak`.
+  Future<LegacyMigrationPhase> getMigrationPhase({
+    required String shopId,
+    String? directoryPath,
+  }) async {
+    final dir = await _resolveDir(directoryPath);
+    final file = File(p.join(dir, migrationLedgerFileName));
+    if (!await file.exists()) return LegacyMigrationPhase.notStarted;
+    try {
+      final decoded = jsonDecode(await file.readAsString());
+      if (decoded is Map<String, dynamic>) {
+        final shopEntry = decoded[shopId];
+        if (shopEntry is Map<String, dynamic>) {
+          final phaseName = shopEntry['phase'] as String?;
+          return LegacyMigrationPhase.values.firstWhere(
+            (e) => e.name == phaseName,
+            orElse: () => LegacyMigrationPhase.notStarted,
+          );
+        }
+      }
+    } catch (_) {}
+    return LegacyMigrationPhase.notStarted;
+  }
+
+  Future<void> _setMigrationPhase({
+    required String dir,
+    required String shopId,
+    required LegacyMigrationPhase phase,
+    String? sourcePath,
+  }) async {
+    final file = File(p.join(dir, migrationLedgerFileName));
+    Map<String, dynamic> ledger = {};
+    if (await file.exists()) {
+      try {
+        final decoded = jsonDecode(await file.readAsString());
+        if (decoded is Map<String, dynamic>) {
+          ledger = Map<String, dynamic>.from(decoded);
+        }
+      } catch (_) {}
+    }
+    ledger[shopId] = {
+      'phase': phase.name,
+      if (sourcePath != null) 'sourcePath': sourcePath,
+      'updatedAt': DateTime.now().toUtc().toIso8601String(),
+    };
+    await file.writeAsString(jsonEncode(ledger), flush: true);
+  }
+
+  /// Copies `inventory_management.sqlite` to `shop_<shopId>.sqlite` (or recovers
+  /// into an empty `shop_<shopId>.sqlite` from `.migrated.bak` / prior shop DB),
+  /// preserves Personal Finance rows locally, queues all synced tables into
+  /// `sync_outbox` in dependency order, and marks the legacy file `.migrated.bak`.
   Future<LegacyMigrationResult> migrateLegacyToShop({
     required String shopId,
     String? directoryPath,
-    PersonalFinanceImporter? importPersonalFinance,
   }) async {
     final dir = await _resolveDir(directoryPath);
+    final currentPhase = await getMigrationPhase(
+      shopId: shopId,
+      directoryPath: dir,
+    );
     final legacyFile = File(p.join(dir, legacyDbFileName));
-    if (!await legacyFile.exists()) {
+    final targetFile = File(p.join(dir, 'shop_$shopId.sqlite'));
+
+    if (currentPhase == LegacyMigrationPhase.completed &&
+        await targetFile.exists() &&
+        !await legacyFile.exists()) {
       return const LegacyMigrationResult(
         queuedMutations: 0,
         exportedPersonalFinanceRows: 0,
@@ -125,88 +218,275 @@ class LegacyMigrationService {
       );
     }
 
-    final targetFile = File(p.join(dir, 'shop_$shopId.sqlite'));
-    if (!await targetFile.exists()) {
-      await legacyFile.copy(targetFile.path);
-    }
+    if (await legacyFile.exists()) {
+      bool shouldCopyLegacy = !await targetFile.exists();
+      if (!shouldCopyLegacy) {
+        final existingDb = AppDatabase.forTesting(NativeDatabase(targetFile));
+        try {
+          shouldCopyLegacy = await _countBusinessRecords(existingDb) == 0;
+        } finally {
+          await existingDb.close();
+        }
+      }
+      if (shouldCopyLegacy) {
+        await legacyFile.copy(targetFile.path);
+      }
+      await _setMigrationPhase(
+        dir: dir,
+        shopId: shopId,
+        phase: LegacyMigrationPhase.copied,
+        sourcePath: legacyFile.path,
+      );
 
-    final shopDb = AppDatabase.forTesting(NativeDatabase(targetFile));
-    int queued = 0;
-    int pfRows = 0;
+      final shopDb = AppDatabase.forTesting(NativeDatabase(targetFile));
+      int queued = 0;
+      int pfRows = 0;
 
-    try {
-      final backupRepo = SqliteBackupRepository(shopDb);
-      final tables = await backupRepo.exportAllTables();
-
-      // Upload legacy Personal Finance rows to online-only server endpoint
-      final pfAccounts = tables['personalFinanceAccounts'] ?? const [];
-      final pfTxs = tables['personalFinanceTransactions'] ?? const [];
-      pfRows = pfAccounts.length + pfTxs.length;
-      if (pfRows > 0 && importPersonalFinance != null) {
-        await importPersonalFinance({
-          'accounts': pfAccounts,
-          'transactions': pfTxs,
-        });
+      try {
+        final backupRepo = SqliteBackupRepository(shopDb);
+        final tables = await backupRepo.exportAllTables();
+        final pfAccounts = tables['personalFinanceAccounts'] ?? const [];
+        final pfTxs = tables['personalFinanceTransactions'] ?? const [];
+        pfRows = pfAccounts.length + pfTxs.length;
+        queued = await _queueTablesIntoOutbox(
+          shopDb: shopDb,
+          shopId: shopId,
+          tables: tables,
+        );
+      } finally {
+        await shopDb.close();
       }
 
-      // Queue synced tables into sync_outbox in foreign-key dependency order
-      const orderedTables = <String, String>{
-        'customers': 'customer',
-        'parts': 'part',
-        'purchases': 'purchase',
-        'serviceJobs': 'service_job',
-        'serviceParts': 'service_part',
-        'invoices': 'invoice',
-        'stockMovements': 'stock_movement',
-        'expenses': 'expense',
-        'employees': 'employee',
-        'salaryPayments': 'salary_payment',
-        'attendances': 'attendance',
-        'counters': 'counter',
-      };
+      await _setMigrationPhase(
+        dir: dir,
+        shopId: shopId,
+        phase: LegacyMigrationPhase.queued,
+        sourcePath: legacyFile.path,
+      );
 
-      final nowIso = DateTime.now().toUtc().toIso8601String();
-      await shopDb.transaction(() async {
-        // Clear online-only Personal Finance rows from the synced shop DB
-        await shopDb.delete(shopDb.personalFinanceTransactions).go();
-        await shopDb.delete(shopDb.personalFinanceAccounts).go();
+      final backupPath = p.join(dir, '$legacyDbFileName.migrated.bak');
+      if (await File(backupPath).exists()) {
+        await File(backupPath).delete();
+      }
+      await legacyFile.rename(backupPath);
 
-        for (final entry in orderedTables.entries) {
-          final rows = tables[entry.key] ?? const [];
-          for (final row in rows) {
-            final entityId =
-                (row['id'] ?? row['name'] ?? '').toString();
-            if (entityId.isEmpty) continue;
-            await shopDb.into(shopDb.syncOutbox).insert(
-                  SyncOutboxCompanion.insert(
-                    id: '${shopId}_${entry.value}_$entityId',
-                    entityType: entry.value,
-                    entityId: entityId,
-                    operation: 'upsert',
-                    payloadJson: jsonEncode(row),
-                    createdAt: nowIso,
-                  ),
-                  mode: InsertMode.insertOrIgnore,
-                );
-            queued++;
-          }
-        }
-      });
-    } finally {
-      await shopDb.close();
+      await _setMigrationPhase(
+        dir: dir,
+        shopId: shopId,
+        phase: LegacyMigrationPhase.completed,
+        sourcePath: backupPath,
+      );
+
+      return LegacyMigrationResult(
+        queuedMutations: queued,
+        exportedPersonalFinanceRows: pfRows,
+        migrated: true,
+      );
     }
 
-    // Rename legacy file to .migrated.bak so it is never imported twice
-    final backupPath = p.join(dir, '$legacyDbFileName.migrated.bak');
-    if (await File(backupPath).exists()) {
-      await File(backupPath).delete();
-    }
-    await legacyFile.rename(backupPath);
-
-    return LegacyMigrationResult(
-      queuedMutations: queued,
-      exportedPersonalFinanceRows: pfRows,
-      migrated: true,
+    return _recoverIfTargetShopEmpty(
+      dir: dir,
+      shopId: shopId,
+      targetFile: targetFile,
     );
+  }
+
+  Future<LegacyMigrationResult> _recoverIfTargetShopEmpty({
+    required String dir,
+    required String shopId,
+    required File targetFile,
+  }) async {
+    int currentCount = 0;
+    final checkDb = AppDatabase.forTesting(NativeDatabase(targetFile));
+    try {
+      currentCount = await _countBusinessRecords(checkDb);
+    } finally {
+      await checkDb.close();
+    }
+    if (currentCount > 0) {
+      return const LegacyMigrationResult(
+        queuedMutations: 0,
+        exportedPersonalFinanceRows: 0,
+        migrated: false,
+      );
+    }
+
+    final sourceTables = await _loadFirstPopulatedRecoveryTables(
+      dir: dir,
+      excludePath: targetFile.path,
+    );
+    if (sourceTables == null) {
+      return const LegacyMigrationResult(
+        queuedMutations: 0,
+        exportedPersonalFinanceRows: 0,
+        migrated: false,
+      );
+    }
+
+    final targetDb = AppDatabase.forTesting(NativeDatabase(targetFile));
+    try {
+      final targetBackupRepo = SqliteBackupRepository(targetDb);
+      await targetBackupRepo.restoreAllTables(sourceTables);
+      final queued = await _queueTablesIntoOutbox(
+        shopDb: targetDb,
+        shopId: shopId,
+        tables: sourceTables,
+      );
+      final pfRows = (sourceTables['personalFinanceAccounts']?.length ?? 0) +
+          (sourceTables['personalFinanceTransactions']?.length ?? 0);
+
+      return LegacyMigrationResult(
+        queuedMutations: queued,
+        exportedPersonalFinanceRows: pfRows,
+        migrated: true,
+      );
+    } finally {
+      await targetDb.close();
+    }
+  }
+
+  Future<List<LocalRecoverySource>> findRecoverableDatabases({
+    String? excludeShopId,
+    String? directoryPath,
+  }) async {
+    final dir = await _resolveDir(directoryPath);
+    final excludeName = (excludeShopId != null && excludeShopId.isNotEmpty)
+        ? 'shop_$excludeShopId.sqlite'
+        : null;
+    final candidates = _candidateRecoveryFiles(
+      dir: dir,
+      excludeFileName: excludeName,
+    );
+
+    final results = <LocalRecoverySource>[];
+    for (final file in candidates) {
+      final db = AppDatabase.forTesting(NativeDatabase(file));
+      try {
+        final count = await _countBusinessRecords(db);
+        if (count > 0) {
+          final base = p.basename(file.path);
+          final label = base == '$legacyDbFileName.migrated.bak'
+              ? 'Previous App Database Backup'
+              : (base == legacyDbFileName
+                  ? 'Offline Device Database'
+                  : 'Previous Shop Session ($base)');
+          results.add(
+            LocalRecoverySource(
+              path: file.path,
+              label: label,
+              recordCount: count,
+              modifiedAt: file.lastModifiedSync(),
+            ),
+          );
+        }
+      } catch (_) {
+        // Ignore unreadable/corrupt backup candidates.
+      } finally {
+        await db.close();
+      }
+    }
+    return results;
+  }
+
+  Future<Map<String, List<Map<String, dynamic>>>> readBackupTablesFromFile(
+    String sourcePath,
+  ) async {
+    final file = File(sourcePath);
+    if (!await file.exists()) {
+      throw FileSystemException('Backup database file not found', sourcePath);
+    }
+    final db = AppDatabase.forTesting(NativeDatabase(file));
+    try {
+      return await SqliteBackupRepository(db).exportAllTables();
+    } finally {
+      await db.close();
+    }
+  }
+
+  List<File> _candidateRecoveryFiles({
+    required String dir,
+    String? excludeFileName,
+  }) {
+    final candidates = <File>[];
+    final legacy = File(p.join(dir, legacyDbFileName));
+    if (legacy.existsSync() && p.basename(legacy.path) != excludeFileName) {
+      candidates.add(legacy);
+    }
+    final migratedBak = File(p.join(dir, '$legacyDbFileName.migrated.bak'));
+    if (migratedBak.existsSync()) {
+      candidates.add(migratedBak);
+    }
+
+    final shopFiles = Directory(dir)
+        .listSync()
+        .whereType<File>()
+        .where((f) {
+          final name = p.basename(f.path);
+          return name.startsWith('shop_') &&
+              name.endsWith('.sqlite') &&
+              name != excludeFileName;
+        })
+        .toList()
+      ..sort(
+        (a, b) => b.lastModifiedSync().compareTo(a.lastModifiedSync()),
+      );
+    candidates.addAll(shopFiles);
+    return candidates;
+  }
+
+  Future<Map<String, List<Map<String, dynamic>>>?>
+      _loadFirstPopulatedRecoveryTables({
+    required String dir,
+    required String excludePath,
+  }) async {
+    final candidates = _candidateRecoveryFiles(
+      dir: dir,
+      excludeFileName: p.basename(excludePath),
+    );
+
+    for (final file in candidates) {
+      final db = AppDatabase.forTesting(NativeDatabase(file));
+      try {
+        if (await _countBusinessRecords(db) > 0) {
+          return await SqliteBackupRepository(db).exportAllTables();
+        }
+      } catch (_) {
+        // Skip unreadable/corrupt backup files and continue checking others.
+      } finally {
+        await db.close();
+      }
+    }
+    return null;
+  }
+
+  Future<int> _queueTablesIntoOutbox({
+    required AppDatabase shopDb,
+    required String shopId,
+    required Map<String, List<Map<String, dynamic>>> tables,
+  }) async {
+    int queued = 0;
+    final nowIso = DateTime.now().toUtc().toIso8601String();
+    await shopDb.transaction(() async {
+      for (final entry in syncEntityTypesByBackupTable.entries) {
+        final rows = tables[entry.key] ?? const [];
+        for (final row in rows) {
+          final entityId = (row['id'] ?? row['name'] ?? '').toString();
+          if (entityId.isEmpty) continue;
+          await shopDb.into(shopDb.syncOutbox).insert(
+                SyncOutboxCompanion.insert(
+                  id: '${shopId}_${entry.value}_$entityId',
+                  entityType: entry.value,
+                  entityId: entityId,
+                  operation: 'upsert',
+                  payloadJson: jsonEncode(row),
+                  createdAt: nowIso,
+                ),
+                mode: InsertMode.insertOrIgnore,
+              );
+          queued++;
+        }
+      }
+    });
+    return queued;
   }
 }

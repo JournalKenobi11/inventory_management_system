@@ -9,16 +9,40 @@ import '../models/personal_finance_transaction.dart';
 import '../repositories/interfaces/personal_finance_account_repository.dart';
 import '../repositories/interfaces/personal_finance_transaction_repository.dart';
 
+typedef PersonalFinanceMutationEnqueue = Future<void> Function({
+  required String entityType,
+  required String entityId,
+  required String operation,
+  required Map<String, dynamic> payload,
+});
+
 class PersonalFinanceService {
   final PersonalFinanceAccountRepository accountRepository;
   final PersonalFinanceTransactionRepository transactionRepository;
   final FeatureGateService? featureGate;
+  final PersonalFinanceMutationEnqueue? enqueueMutation;
 
   PersonalFinanceService(
     this.accountRepository,
     this.transactionRepository, [
     this.featureGate,
+    this.enqueueMutation,
   ]);
+
+  Future<void> _enqueue(
+    String entityType,
+    String entityId,
+    Map<String, dynamic> payload,
+  ) async {
+    if (enqueueMutation != null) {
+      await enqueueMutation!(
+        entityType: entityType,
+        entityId: entityId,
+        operation: 'upsert',
+        payload: payload,
+      );
+    }
+  }
 
   Future<void> _requirePersonalFinance() async {
     if (featureGate != null) {
@@ -41,7 +65,9 @@ class PersonalFinanceService {
       createdDate: AppDateUtils.nowIso(),
     );
 
-    return accountRepository.create(defaultAccount);
+    final created = await accountRepository.create(defaultAccount);
+    await _enqueue('personal_finance_account', created.id, created.toJson());
+    return created;
   }
 
   /// Creates a personal finance account.
@@ -65,7 +91,9 @@ class PersonalFinanceService {
       createdDate: AppDateUtils.nowIso(),
     );
 
-    return accountRepository.create(account);
+    final created = await accountRepository.create(account);
+    await _enqueue('personal_finance_account', created.id, created.toJson());
+    return created;
   }
 
   /// Updates the opening balance for an account.
@@ -87,6 +115,11 @@ class PersonalFinanceService {
     }
 
     await accountRepository.updateOpeningBalance(account.id, openingBalance);
+    await _enqueue(
+      'personal_finance_account',
+      account.id,
+      account.copyWith(openingBalance: openingBalance).toJson(),
+    );
   }
 
   /// Records a personal credit or debit transaction.
@@ -149,7 +182,13 @@ class PersonalFinanceService {
       transactionDate: txDate,
     );
 
-    return transactionRepository.create(transaction);
+    final created = await transactionRepository.create(transaction);
+    await _enqueue(
+      'personal_finance_transaction',
+      created.id,
+      created.toJson(),
+    );
+    return created;
   }
 
   /// Calculates the current running balance:

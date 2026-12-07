@@ -59,12 +59,11 @@ class _FakeCustomerRepo implements CustomerRepository {
 }
 
 void main() {
-  test('Personal Finance API repositories block offline access', () async {
+  test('Personal Finance API repositories block offline access when explicitly used', () async {
     final connectivity = StaticConnectivityService(online: false);
     final apiClient = ApiClient(
       getAccessToken: () async => 'token',
       getDeviceId: () async => 'dev-1',
-      getDeviceSecret: () async => 'secret',
     );
     final accountRepo = ApiPersonalFinanceAccountRepository(
       apiClient: apiClient,
@@ -85,7 +84,7 @@ void main() {
     );
   });
 
-  test('ExpenseService fails loudly for personal expense when offline', () async {
+  test('ExpenseService allows both business and personal expenses offline in local SQLite', () async {
     final connectivity = StaticConnectivityService(online: false);
     final expenseRepo = _FakeExpenseRepo();
     final expenseService = ExpenseService(
@@ -94,24 +93,19 @@ void main() {
       connectivity,
     );
 
-    await expectLater(
-      () => expenseService.createExpense(
-        category: 'Fuel',
-        isPersonal: true,
-        amount: 500,
-      ),
-      throwsA(isA<NetworkRequiredException>()),
+    final personal = await expenseService.createExpense(
+      category: 'Fuel',
+      isPersonal: true,
+      amount: 500,
     );
-    expect(expenseRepo.items, isEmpty);
-
-    // Business expenses still work offline
     final biz = await expenseService.createExpense(
       category: 'Rent',
       isPersonal: false,
       amount: 1000,
     );
+    expect(personal.isPersonal, isTrue);
     expect(biz.isPersonal, isFalse);
-    expect(expenseRepo.items.length, 1);
+    expect(expenseRepo.items.length, 2);
   });
 
   test('CustomerService.deleteCustomer requires internet via RemoteDeleteGateway', () async {
@@ -119,7 +113,6 @@ void main() {
     final apiClient = ApiClient(
       getAccessToken: () async => 'token',
       getDeviceId: () async => 'dev-1',
-      getDeviceSecret: () async => 'secret',
     );
     final deleteGateway = ApiRemoteDeleteGateway(
       apiClient: apiClient,

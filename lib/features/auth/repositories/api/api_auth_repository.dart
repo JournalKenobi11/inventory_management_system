@@ -14,26 +14,40 @@ class ApiAuthRepository implements AuthRepository {
     required String phone,
     required String password,
     required String displayName,
+    String? businessName,
     required String deviceId,
     required String deviceName,
     required String platform,
-    required String deviceSecret,
   }) async {
-    final res = await apiClient.post(
-      '/auth/signup',
-      authenticated: false,
-      body: {
-        'email': email,
-        'phone': phone,
-        'password': password,
-        'display_name': displayName,
-        'device_id': deviceId,
-        'device_name': deviceName,
-        'platform': platform,
-        'device_secret': deviceSecret,
-      },
-    );
-    return _parseLoginResult(res, deviceId: deviceId);
+    try {
+      final res = await apiClient.post(
+        '/auth/signup',
+        authenticated: false,
+        body: {
+          'email': email,
+          'phone': phone,
+          'password': password,
+          'display_name': displayName,
+          if (businessName != null && businessName.isNotEmpty)
+            'business_name': businessName,
+          'device_id': deviceId,
+          'device_name': deviceName,
+          'platform': platform,
+        },
+      );
+      return _parseLoginResult(res, deviceId: deviceId);
+    } on ApiException catch (e) {
+      if (e.statusCode == 409 ||
+          e.code == 'ACCOUNT_ALREADY_EXISTS' ||
+          e.code == 'EMAIL_OR_PHONE_EXISTS') {
+        throw AuthException(
+          'Account already exists for this phone number or email. Please sign in instead.',
+          code: e.code ?? 'ACCOUNT_ALREADY_EXISTS',
+          statusCode: 409,
+        );
+      }
+      rethrow;
+    }
   }
 
   @override
@@ -43,7 +57,6 @@ class ApiAuthRepository implements AuthRepository {
     required String deviceId,
     required String deviceName,
     required String platform,
-    required String deviceSecret,
     bool forceTakeover = false,
   }) async {
     try {
@@ -56,7 +69,6 @@ class ApiAuthRepository implements AuthRepository {
           'device_id': deviceId,
           'device_name': deviceName,
           'platform': platform,
-          'device_secret': deviceSecret,
           'force_takeover': forceTakeover,
         },
       );
@@ -81,10 +93,12 @@ class ApiAuthRepository implements AuthRepository {
   Future<AuthRefreshResult> refresh({
     required String refreshToken,
     required String deviceId,
+    Duration? timeout,
   }) async {
     final res = await apiClient.post(
       '/auth/refresh',
       authenticated: false,
+      timeout: timeout,
       body: {
         'refresh_token': refreshToken,
         'device_id': deviceId,

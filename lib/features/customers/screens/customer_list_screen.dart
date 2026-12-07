@@ -11,6 +11,7 @@ import 'customer_detail_screen.dart';
 import 'customer_form_screen.dart';
 import 'customer_quick_service_sheet.dart';
 import '../providers/customer_provider.dart';
+import '../widgets/long_press_copy.dart';
 
 class CustomerListScreen extends ConsumerStatefulWidget {
   const CustomerListScreen({super.key});
@@ -226,14 +227,23 @@ class _CustomerListScreenState extends ConsumerState<CustomerListScreen> {
                               ),
                           ],
                         ),
-                        subtitle: Text(
-                          [
-                            customer.mobile,
-                            if (customer.vehicleName != null)
-                              customer.vehicleName!,
-                          ].join(' • '),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+                        subtitle: Row(
+                          children: [
+                            LongPressCopy(
+                              valueToCopy: customer.mobile,
+                              label: 'mobile',
+                              child: Text(customer.mobile),
+                            ),
+                            if (customer.vehicleName != null &&
+                                customer.vehicleName!.trim().isNotEmpty)
+                              Flexible(
+                                child: Text(
+                                  ' • ${customer.vehicleName!.trim()}',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                          ],
                         ),
                         onTap: () {
                           Navigator.push(
@@ -249,6 +259,26 @@ class _CustomerListScreenState extends ConsumerState<CustomerListScreen> {
                         },
                         trailing: PopupMenuButton<String>(
                           itemBuilder: (context) => [
+                            const PopupMenuItem<String>(
+                              value: 'copy_name',
+                              child: Row(
+                                children: [
+                                  Icon(Icons.copy_rounded, size: 20),
+                                  SizedBox(width: 8),
+                                  Text('Copy Name'),
+                                ],
+                              ),
+                            ),
+                            const PopupMenuItem<String>(
+                              value: 'copy_mobile',
+                              child: Row(
+                                children: [
+                                  Icon(Icons.phone_outlined, size: 20),
+                                  SizedBox(width: 8),
+                                  Text('Copy Mobile'),
+                                ],
+                              ),
+                            ),
                             const PopupMenuItem<String>(
                               value: 'delete',
                               child: Row(
@@ -267,7 +297,19 @@ class _CustomerListScreenState extends ConsumerState<CustomerListScreen> {
                             ),
                           ],
                           onSelected: (value) async {
-                            if (value == 'delete') {
+                            if (value == 'copy_name') {
+                              await LongPressCopy.copy(
+                                context,
+                                valueToCopy: customer.name,
+                                label: 'name',
+                              );
+                            } else if (value == 'copy_mobile') {
+                              await LongPressCopy.copy(
+                                context,
+                                valueToCopy: customer.mobile,
+                                label: 'mobile',
+                              );
+                            } else if (value == 'delete') {
                               await _deleteCustomer(context, customer);
                             }
                           },

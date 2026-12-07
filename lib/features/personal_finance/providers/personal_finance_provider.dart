@@ -1,36 +1,52 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/di/providers.dart';
+import '../../sync/sync.dart';
 import '../models/personal_finance_account.dart';
 import '../models/personal_finance_monthly_summary.dart';
 import '../models/personal_finance_transaction.dart';
-import '../repositories/api/api_personal_finance_account_repository.dart';
-import '../repositories/api/api_personal_finance_transaction_repository.dart';
 import '../repositories/interfaces/personal_finance_account_repository.dart';
 import '../repositories/interfaces/personal_finance_transaction_repository.dart';
+import '../repositories/sqlite/sqlite_personal_finance_account_repository.dart';
+import '../repositories/sqlite/sqlite_personal_finance_transaction_repository.dart';
 import '../services/personal_finance_service.dart';
 
 final personalFinanceAccountRepositoryProvider =
     Provider<PersonalFinanceAccountRepository>((ref) {
-      return ApiPersonalFinanceAccountRepository(
-        apiClient: ref.watch(apiClientProvider),
-        connectivityService: ref.watch(connectivityServiceProvider),
+      return SqlitePersonalFinanceAccountRepository(
+        ref.watch(appDatabaseProvider),
       );
     });
 
 final personalFinanceTransactionRepositoryProvider =
     Provider<PersonalFinanceTransactionRepository>((ref) {
-      return ApiPersonalFinanceTransactionRepository(
-        apiClient: ref.watch(apiClientProvider),
-        connectivityService: ref.watch(connectivityServiceProvider),
+      return SqlitePersonalFinanceTransactionRepository(
+        ref.watch(appDatabaseProvider),
       );
     });
 
 final personalFinanceServiceProvider = Provider<PersonalFinanceService>((ref) {
+  final syncRepo = ref.watch(syncRepositoryProvider);
+  final syncService = ref.watch(syncServiceProvider);
+
   return PersonalFinanceService(
     ref.watch(personalFinanceAccountRepositoryProvider),
     ref.watch(personalFinanceTransactionRepositoryProvider),
     ref.watch(featureGateServiceProvider),
+    ({
+      required String entityType,
+      required String entityId,
+      required String operation,
+      required Map<String, dynamic> payload,
+    }) async {
+      await syncRepo.enqueueMutation(
+        entityType: entityType,
+        entityId: entityId,
+        operation: operation,
+        payload: payload,
+      );
+      syncService.scheduleDebouncedSync();
+    },
   );
 });
 
@@ -65,7 +81,7 @@ class PersonalFinanceTransactionsNotifier
 
   @override
   Future<List<PersonalFinanceTransaction>> build() async {
-    return service.getTransactions();
+    return ref.watch(personalFinanceServiceProvider).getTransactions();
   }
 
   Future<void> loadTransactions() async {

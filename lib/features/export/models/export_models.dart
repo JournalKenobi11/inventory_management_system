@@ -181,3 +181,19 @@ class RestoreResult {
     required this.message,
   });
 }
+
+class LocalBackupFile {
+  final String path;
+  final String fileName;
+  final DateTime createdAt;
+  final int totalRecords;
+  final int fileSizeBytes;
+
+  const LocalBackupFile({
+    required this.path,
+    required this.fileName,
+    required this.createdAt,
+    required this.totalRecords,
+    required this.fileSizeBytes,
+  });
+}

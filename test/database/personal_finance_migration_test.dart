@@ -6,12 +6,12 @@ import 'package:inventory_management_system/database/app_database.dart';
 void main() {
   group('Database Migration Safety', () {
     test(
-      'fresh database has schemaVersion 8 and seeds default owner account and shop settings',
+      'fresh database has schemaVersion 9 and seeds default owner account and shop settings',
       () async {
         final db = AppDatabase.forTesting(NativeDatabase.memory());
         addTearDown(db.close);
 
-        expect(db.schemaVersion, equals(8));
+        expect(db.schemaVersion, equals(9));
 
         // Verify sync tables exist
         final outbox = await db.select(db.syncOutbox).get();
@@ -32,7 +32,7 @@ void main() {
         // Verify shop settings seeded
         final settings = await db.select(db.shopSettingsTable).get();
         expect(settings.length, equals(1));
-        expect(settings.first.businessName, equals('Mestry Motors'));
+        expect(settings.first.businessName, equals('My Workshop'));
       },
     );
 

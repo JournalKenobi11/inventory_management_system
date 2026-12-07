@@ -140,6 +140,7 @@ class DashboardService {
     for (final inv in inRangeInvoices) {
       final service = serviceById[inv.serviceId];
       if (service != null) {
+        cogs += service.outsourcedCost;
         final serviceParts =
             await servicePartRepository.getByServiceId(service.id);
         for (final sp in serviceParts) {

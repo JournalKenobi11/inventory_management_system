@@ -11,21 +11,21 @@ import '../services/part_service.dart';
 
 final partRepositoryProvider = Provider<PartRepository>((ref) {
   return SqlitePartRepository(
-    ref.read(appDatabaseProvider),
+    ref.watch(appDatabaseProvider),
   );
 });
 
 final stockMovementRepositoryProvider =
     Provider<StockMovementRepository>((ref) {
   return SqliteStockMovementRepository(
-    ref.read(appDatabaseProvider),
+    ref.watch(appDatabaseProvider),
   );
 });
 
 final partServiceProvider = Provider<PartService>((ref) {
   return PartService(
-    ref.read(partRepositoryProvider),
-    ref.read(stockMovementRepositoryProvider),
+    ref.watch(partRepositoryProvider),
+    ref.watch(stockMovementRepositoryProvider),
     ref.watch(featureGateServiceProvider),
   );
 });
@@ -46,7 +46,7 @@ class PartNotifier extends AsyncNotifier<List<Part>> {
 
   @override
   Future<List<Part>> build() async {
-    return service.getAllParts();
+    return ref.watch(partServiceProvider).getAllParts();
   }
 
   Future<void> loadParts() async {

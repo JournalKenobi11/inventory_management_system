@@ -86,10 +86,10 @@ void main() {
             widget is Text &&
             (widget.style?.fontWeight == FontWeight.bold) &&
             [
-              'BRAKE DISC',
-              'CHAIN LUBRICANT',
-              'ALPHA BATTERY',
-              'ZEBRA TYRES',
+              'brake disc',
+              'chain lubricant',
+              'alpha battery',
+              'zebra tyres',
             ].contains(widget.data),
       );
 
@@ -98,20 +98,88 @@ void main() {
           .map((t) => t.data)
           .toList();
 
-      // 0 stock: BRAKE DISC
-      // 2 stock: CHAIN LUBRICANT
-      // Normal in-stock: ALPHA BATTERY, then ZEBRA TYRES
+      // 0 stock: brake disc
+      // 2 stock: chain lubricant
+      // Normal in-stock: alpha battery, then zebra tyres
       expect(renderedNames, [
-        'BRAKE DISC',
-        'CHAIN LUBRICANT',
-        'ALPHA BATTERY',
-        'ZEBRA TYRES',
+        'brake disc',
+        'chain lubricant',
+        'alpha battery',
+        'zebra tyres',
       ]);
 
       // Both LOW STOCK badges should be visible
       expect(find.text('LOW STOCK'), findsNWidgets(2));
       // Both IN STOCK badges should be visible
       expect(find.text('IN STOCK'), findsNWidgets(2));
+    });
+
+    testWidgets('supports sorting via bottom sheet and stock bracket chips',
+        (tester) async {
+      tester.view.physicalSize = const Size(800, 1200);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      final service = PartService(SqlitePartRepository(db));
+      await service.createPart(
+        partNumber: 'prt-c',
+        partName: 'cheap bolt',
+        category: 'hardware',
+        purchasePrice: 10,
+        sellingPrice: 20,
+        currentStock: 0,
+        lowStockThreshold: 5,
+      );
+      await service.createPart(
+        partNumber: 'prt-e',
+        partName: 'expensive kit',
+        category: 'engine',
+        purchasePrice: 1500,
+        sellingPrice: 2500,
+        currentStock: 10,
+        lowStockThreshold: 2,
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            appDatabaseProvider.overrideWithValue(db),
+          ],
+          child: const MaterialApp(
+            home: PartListScreen(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Open Sort & Filter bottom sheet and choose Selling Price (High -> Low)
+      await tester.tap(find.text('Sort'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Selling Price (High → Low)'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Done'));
+      await tester.pumpAndSettle();
+
+      final nameFinder = find.byWidgetPredicate(
+        (widget) =>
+            widget is Text &&
+            widget.style?.fontWeight == FontWeight.bold &&
+            ['cheap bolt', 'expensive kit'].contains(widget.data),
+      );
+      expect(
+        tester.widgetList<Text>(nameFinder).map((t) => t.data).toList(),
+        ['expensive kit', 'cheap bolt'],
+      );
+
+      // Tap Out of Stock (0) bracket chip -> only cheap bolt remains
+      await tester.tap(find.text('Out of Stock (0)'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('cheap bolt'), findsOneWidget);
+      expect(find.text('expensive kit'), findsNothing);
     });
   });
 }

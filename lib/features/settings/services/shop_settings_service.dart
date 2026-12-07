@@ -1,3 +1,4 @@
+import '../../../core/config/establishment_config.dart';
 import '../../../core/errors/app_exceptions.dart';
 import '../../../core/feature_gate/feature_gate_service.dart';
 import '../models/shop_settings.dart';
@@ -6,10 +7,15 @@ import '../repositories/interfaces/shop_settings_repository.dart';
 class ShopSettingsService {
   final ShopSettingsRepository repository;
   final FeatureGateService? featureGate;
+  final Future<void> Function(ShopSettings settings)? onSyncToServer;
 
   static final RegExp _upiRegex = RegExp(r'^[a-zA-Z0-9.\-_]{2,256}@[a-zA-Z]{2,64}$');
 
-  ShopSettingsService(this.repository, [this.featureGate]);
+  ShopSettingsService(
+    this.repository, [
+    this.featureGate,
+    this.onSyncToServer,
+  ]);
 
   Future<ShopSettings> getSettings() async {
     return await repository.getSettings();
@@ -21,6 +27,63 @@ class ShopSettingsService {
     }
     validateSettings(settings);
     await repository.saveSettings(settings);
+    if (onSyncToServer != null) {
+      try {
+        await onSyncToServer!(settings);
+      } catch (_) {
+        // Local save succeeded; server profile sync is best-effort when offline.
+      }
+    }
+  }
+
+  /// Populates local `shop_settings` from account/signup/setup details when
+  /// the shop row is still at generic defaults (or when [forceOverwrite] is true).
+  Future<void> seedFromAccount({
+    String? businessName,
+    String? ownerName,
+    String? phone,
+    String? address,
+    String? services,
+    String? upiId,
+    bool forceOverwrite = false,
+  }) async {
+    final current = await repository.getSettings();
+    final isStillDefault =
+        current.businessName == EstablishmentConfig.name &&
+        current.phone == EstablishmentConfig.phone;
+    if (!forceOverwrite && !isStillDefault) {
+      return;
+    }
+
+    final nextBusiness = (businessName != null && businessName.trim().isNotEmpty)
+        ? businessName.trim()
+        : current.businessName;
+    final nextOwner = (ownerName != null && ownerName.trim().isNotEmpty)
+        ? ownerName.trim()
+        : current.ownerName;
+    final nextPhone = (phone != null && phone.trim().isNotEmpty)
+        ? phone.trim()
+        : current.phone;
+    final nextAddress = (address != null && address.trim().isNotEmpty)
+        ? address.trim()
+        : current.address;
+    final nextServices = (services != null && services.trim().isNotEmpty)
+        ? services.trim()
+        : current.services;
+    final nextUpi = (upiId != null && upiId.trim().isNotEmpty)
+        ? upiId.trim()
+        : current.upiId;
+
+    await repository.saveSettings(
+      ShopSettings(
+        businessName: nextBusiness,
+        ownerName: nextOwner,
+        phone: nextPhone,
+        address: nextAddress,
+        services: nextServices,
+        upiId: nextUpi,
+      ),
+    );
   }
 
   /// Validates shop settings fields according to business rules.
@@ -40,7 +103,7 @@ class ShopSettingsService {
 
     final upi = settings.upiId.trim();
     if (upi.isNotEmpty && !_upiRegex.hasMatch(upi)) {
-      throw ValidationException('Invalid UPI ID format. Example: name@bank or mestrymotors@okhdfcbank');
+      throw ValidationException('Invalid UPI ID format. Example: name@bank or myworkshop@okaxis');
     }
   }
 

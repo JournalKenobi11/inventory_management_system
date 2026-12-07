@@ -26,11 +26,11 @@ class InvoiceOverviewScreen extends ConsumerStatefulWidget {
       _InvoiceOverviewScreenState();
 }
 
+enum _ExportAction { whatsappImage, whatsappPdf, downloadPdf }
+
 class _InvoiceOverviewScreenState extends ConsumerState<InvoiceOverviewScreen> {
   InvoiceDetails? _overrideDetails;
-  bool _isSharingWhatsAppImage = false;
-  bool _isSharingWhatsAppPdf = false;
-  bool _isDownloadingPdf = false;
+  _ExportAction? _activeAction;
 
   Future<InvoicePdfData> _createPdfData(InvoiceDetails details) async {
     final settings = await ref.read(shopSettingsServiceProvider).getSettings();
@@ -71,7 +71,8 @@ class _InvoiceOverviewScreenState extends ConsumerState<InvoiceOverviewScreen> {
   }
 
   Future<void> _shareImageOnWhatsApp(InvoiceDetails details) async {
-    setState(() => _isSharingWhatsAppImage = true);
+    if (_activeAction != null) return;
+    setState(() => _activeAction = _ExportAction.whatsappImage);
 
     try {
       final pdfService = ref.read(pdfServiceProvider);
@@ -100,13 +101,14 @@ class _InvoiceOverviewScreenState extends ConsumerState<InvoiceOverviewScreen> {
       }
     } finally {
       if (mounted) {
-        setState(() => _isSharingWhatsAppImage = false);
+        setState(() => _activeAction = null);
       }
     }
   }
 
   Future<void> _sharePdfOnWhatsApp(InvoiceDetails details) async {
-    setState(() => _isSharingWhatsAppPdf = true);
+    if (_activeAction != null) return;
+    setState(() => _activeAction = _ExportAction.whatsappPdf);
 
     try {
       final pdfService = ref.read(pdfServiceProvider);
@@ -135,13 +137,14 @@ class _InvoiceOverviewScreenState extends ConsumerState<InvoiceOverviewScreen> {
       }
     } finally {
       if (mounted) {
-        setState(() => _isSharingWhatsAppPdf = false);
+        setState(() => _activeAction = null);
       }
     }
   }
 
   Future<void> _downloadPdf(InvoiceDetails details) async {
-    setState(() => _isDownloadingPdf = true);
+    if (_activeAction != null) return;
+    setState(() => _activeAction = _ExportAction.downloadPdf);
 
     try {
       final pdfService = ref.read(pdfServiceProvider);
@@ -177,7 +180,7 @@ class _InvoiceOverviewScreenState extends ConsumerState<InvoiceOverviewScreen> {
       }
     } finally {
       if (mounted) {
-        setState(() => _isDownloadingPdf = false);
+        setState(() => _activeAction = null);
       }
     }
   }
@@ -762,21 +765,39 @@ class _InvoiceOverviewScreenState extends ConsumerState<InvoiceOverviewScreen> {
               separatorBuilder: (context, index) => const Divider(height: 12),
               itemBuilder: (context, index) {
                 final entry = labourEntries[index];
-                return Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(
-                      child: Text(
-                        entry.description,
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          fontWeight: FontWeight.w500,
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Expanded(
+                          child: Text(
+                            entry.description,
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ),
+                        Text(
+                          '₹${entry.charge.toStringAsFixed(2)}',
+                          style: const TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                      ],
+                    ),
+                    if (entry.isOutsourced)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: Text(
+                          'Owner Only (Hidden on Customer Bill): Cost ₹${entry.cost.toStringAsFixed(0)} • Profit ₹${entry.margin.toStringAsFixed(0)}'
+                          '${(entry.vendorName != null && entry.vendorName!.isNotEmpty) ? ' • ${entry.vendorName}' : ''}',
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: theme.colorScheme.tertiary,
+                            fontWeight: FontWeight.w500,
+                          ),
                         ),
                       ),
-                    ),
-                    Text(
-                      '₹${entry.charge.toStringAsFixed(2)}',
-                      style: const TextStyle(fontWeight: FontWeight.bold),
-                    ),
                   ],
                 );
               },
@@ -909,10 +930,10 @@ class _InvoiceOverviewScreenState extends ConsumerState<InvoiceOverviewScreen> {
               borderRadius: BorderRadius.circular(10),
             ),
           ),
-          onPressed: _isSharingWhatsAppImage
+          onPressed: _activeAction != null
               ? null
               : () => _shareImageOnWhatsApp(details),
-          icon: _isSharingWhatsAppImage
+          icon: _activeAction == _ExportAction.whatsappImage
               ? const SizedBox(
                   width: 18,
                   height: 18,
@@ -923,7 +944,7 @@ class _InvoiceOverviewScreenState extends ConsumerState<InvoiceOverviewScreen> {
                 )
               : const Icon(Icons.chat_bubble_rounded),
           label: Text(
-            _isSharingWhatsAppImage
+            _activeAction == _ExportAction.whatsappImage
                 ? 'Preparing Image...'
                 : 'Share Bill on WhatsApp (Image)',
             style: const TextStyle(
@@ -942,8 +963,8 @@ class _InvoiceOverviewScreenState extends ConsumerState<InvoiceOverviewScreen> {
               borderRadius: BorderRadius.circular(10),
             ),
           ),
-          onPressed: _isDownloadingPdf ? null : () => _downloadPdf(details),
-          icon: _isDownloadingPdf
+          onPressed: _activeAction != null ? null : () => _downloadPdf(details),
+          icon: _activeAction == _ExportAction.downloadPdf
               ? const SizedBox(
                   width: 18,
                   height: 18,
@@ -951,7 +972,7 @@ class _InvoiceOverviewScreenState extends ConsumerState<InvoiceOverviewScreen> {
                 )
               : const Icon(Icons.file_download_rounded),
           label: Text(
-            _isDownloadingPdf
+            _activeAction == _ExportAction.downloadPdf
                 ? 'Downloading Bill...'
                 : 'Download Bill (PDF)',
             style: const TextStyle(
@@ -970,10 +991,10 @@ class _InvoiceOverviewScreenState extends ConsumerState<InvoiceOverviewScreen> {
               borderRadius: BorderRadius.circular(10),
             ),
           ),
-          onPressed: _isSharingWhatsAppPdf
+          onPressed: _activeAction != null
               ? null
               : () => _sharePdfOnWhatsApp(details),
-          icon: _isSharingWhatsAppPdf
+          icon: _activeAction == _ExportAction.whatsappPdf
               ? const SizedBox(
                   width: 18,
                   height: 18,
@@ -981,7 +1002,7 @@ class _InvoiceOverviewScreenState extends ConsumerState<InvoiceOverviewScreen> {
                 )
               : const Icon(Icons.picture_as_pdf_outlined),
           label: Text(
-            _isSharingWhatsAppPdf
+            _activeAction == _ExportAction.whatsappPdf
                 ? 'Preparing PDF...'
                 : 'Share PDF File',
             style: const TextStyle(

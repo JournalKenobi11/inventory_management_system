@@ -6,6 +6,7 @@ import 'features/auth/auth.dart';
 import 'features/billing/billing.dart';
 import 'features/customers/customers.dart';
 import 'features/dashboard/dashboard.dart';
+import 'features/export/export.dart';
 import 'features/parts/parts.dart';
 import 'features/reports/reports.dart';
 import 'features/sync/sync.dart';
@@ -18,11 +19,22 @@ void main() {
 class InventoryManagementApp extends ConsumerWidget {
   const InventoryManagementApp({super.key});
 
+  static final GlobalKey<NavigatorState> rootNavigatorKey =
+      GlobalKey<NavigatorState>();
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final authAsync = ref.watch(authStateProvider);
 
+    ref.listen<AsyncValue<AppSessionState>>(authStateProvider, (prev, next) {
+      final state = next.asData?.value;
+      if (state is SessionUnauthenticated || state is SessionNeedsShopSetup) {
+        rootNavigatorKey.currentState?.popUntil((route) => route.isFirst);
+      }
+    });
+
     return MaterialApp(
+      navigatorKey: rootNavigatorKey,
       title: const String.fromEnvironment(
         'APP_NAME',
         defaultValue: 'Inventory Management System',
@@ -46,9 +58,8 @@ class InventoryManagementApp extends ConsumerWidget {
         error: (_, __) => const LoginScreen(),
         data: (sessionState) {
           return switch (sessionState) {
-            SessionStrandedOutboxLocked(:final unsyncedCount) =>
-              StrandedOutboxRecoveryScreen(unsyncedCount: unsyncedCount),
-            SessionUnauthenticated() => const LoginScreen(),
+            SessionUnauthenticated(:final isDeviceReplaced) =>
+              LoginScreen(isDeviceReplaced: isDeviceReplaced),
             SessionNeedsShopSetup() => const ShopSetupScreen(),
             SessionReadOnlyGraceExpired() =>
               const MainNavigationShell(isReadOnly: true),
@@ -84,7 +95,9 @@ class _MainNavigationShellState extends ConsumerState<MainNavigationShell>
     WidgetsBinding.instance.addObserver(this);
     Future.microtask(() {
       if (mounted) {
-        ref.read(syncServiceProvider).startAutoSync();
+        final sync = ref.read(syncServiceProvider);
+        sync.startAutoSync();
+        sync.scheduleDebouncedSync(delay: const Duration(milliseconds: 400));
       }
     });
   }
@@ -186,6 +199,8 @@ class _MainNavigationShellState extends ConsumerState<MainNavigationShell>
             ),
           );
 
+    final migrationError = ref.watch(lastMigrationErrorProvider);
+
     return Scaffold(
       drawer: AnimatedAppDrawer(
         currentIndex: _currentIndex,
@@ -196,7 +211,7 @@ class _MainNavigationShellState extends ConsumerState<MainNavigationShell>
           if (widget.isReadOnly)
             MaterialBanner(
               content: const Text(
-                'Read-only mode: 24-hour offline verification expired. Connect to internet to verify and resume editing.',
+                'Offline verification expired (over 24 hours). Connect to the internet to verify and continue editing.',
               ),
               leading: const Icon(Icons.lock_clock_outlined),
               actions: [
@@ -205,6 +220,29 @@ class _MainNavigationShellState extends ConsumerState<MainNavigationShell>
                       .read(authStateProvider.notifier)
                       .refreshEntitlement(),
                   child: const Text('Verify Now'),
+                ),
+              ],
+            ),
+          if (migrationError != null)
+            MaterialBanner(
+              content: Text(
+                'Previous workshop data needs attention: $migrationError',
+              ),
+              leading: const Icon(Icons.warning_amber_rounded),
+              actions: [
+                TextButton(
+                  onPressed: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(builder: (_) => const BackupScreen()),
+                    );
+                  },
+                  child: const Text('Open Backup & Restore'),
+                ),
+                TextButton(
+                  onPressed: () => ref
+                      .read(lastMigrationErrorProvider.notifier)
+                      .setError(null),
+                  child: const Text('Dismiss'),
                 ),
               ],
             ),

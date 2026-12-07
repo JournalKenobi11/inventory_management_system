@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../features/auth/auth.dart';
 import '../../features/expenses/expenses.dart';
 import '../../features/export/export.dart';
 import '../../features/personal_finance/personal_finance.dart';
@@ -27,6 +28,37 @@ class AnimatedAppDrawer extends ConsumerWidget {
     final navigator = Navigator.of(context);
     navigator.pop();
     navigator.push(MaterialPageRoute(builder: (_) => screen));
+  }
+
+  Future<void> _confirmLogout(BuildContext context, WidgetRef ref) async {
+    // Capture container and root navigator BEFORE closing the drawer, because
+    // popping the drawer unmounts AnimatedAppDrawer and invalidates its ref.
+    final container = ProviderScope.containerOf(context, listen: false);
+    final navigator = Navigator.of(context, rootNavigator: true);
+    navigator.pop();
+    final confirmed = await showDialog<bool>(
+      context: navigator.context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Sign Out'),
+        content: const Text(
+          'Sign out of your account? Your workshop data stored on this device will stay safe.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Sign Out'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true) {
+      await container.read(authStateProvider.notifier).logout();
+      navigator.popUntil((route) => route.isFirst);
+    }
   }
 
   Widget _buildSectionLabel(String label, ThemeData theme) {
@@ -115,6 +147,18 @@ class AnimatedAppDrawer extends ConsumerWidget {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final settings = ref.watch(shopSettingsProvider).value;
+    final authState = ref.watch(authStateProvider).asData?.value;
+    final signedInUser = switch (authState) {
+      SessionActiveWritable(:final user) => user,
+      SessionReadOnlyGraceExpired(:final user) => user,
+      SessionNeedsShopSetup(:final user) => user,
+      _ => null,
+    };
+    final accountLabel = signedInUser == null
+        ? null
+        : (signedInUser.phone.isNotEmpty
+            ? signedInUser.phone
+            : signedInUser.email);
 
     final businessName = (settings != null && settings.businessName.trim().isNotEmpty)
         ? settings.businessName.trim()
@@ -228,6 +272,19 @@ class AnimatedAppDrawer extends ConsumerWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
+                  if (accountLabel != null && accountLabel.isNotEmpty) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      'Signed in: $accountLabel',
+                      style: TextStyle(
+                        color: Colors.white.withAlpha(220),
+                        fontSize: 11,
+                        fontWeight: FontWeight.w500,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -353,6 +410,14 @@ class AnimatedAppDrawer extends ConsumerWidget {
                       context,
                       const BackupScreen(),
                     ),
+                  ),
+                  _buildDrawerItem(
+                    context,
+                    icon: Icons.logout_rounded,
+                    title: 'Sign Out',
+                    iconColor: colorScheme.error,
+                    theme: theme,
+                    onTap: () => _confirmLogout(context, ref),
                   ),
                 ],
               ),

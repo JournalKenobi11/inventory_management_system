@@ -6,6 +6,7 @@ import '../../../core/config/establishment_config.dart';
 import '../../billing/billing.dart';
 import '../models/customer.dart';
 import '../providers/customer_provider.dart';
+import '../widgets/long_press_copy.dart';
 import 'customer_form_screen.dart';
 
 class CustomerDetailScreen extends ConsumerWidget {
@@ -498,10 +499,14 @@ class CustomerDetailScreen extends ConsumerWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        customer.name,
-                        style: theme.textTheme.titleLarge?.copyWith(
-                          fontWeight: FontWeight.bold,
+                      LongPressCopy(
+                        valueToCopy: customer.name,
+                        label: 'name',
+                        child: Text(
+                          customer.name,
+                          style: theme.textTheme.titleLarge?.copyWith(
+                            fontWeight: FontWeight.bold,
+                          ),
                         ),
                       ),
                       if (customer.vehicleName != null &&
@@ -539,6 +544,7 @@ class CustomerDetailScreen extends ConsumerWidget {
               icon: Icons.phone_android_rounded,
               label: 'Mobile',
               value: customer.mobile,
+              copyable: true,
             ),
             const SizedBox(height: 10),
             _buildInfoRow(
@@ -1033,7 +1039,15 @@ class CustomerDetailScreen extends ConsumerWidget {
     required IconData icon,
     required String label,
     required String value,
+    bool copyable = false,
   }) {
+    final valueText = Text(
+      value,
+      style: const TextStyle(
+        fontSize: 14,
+        fontWeight: FontWeight.w600,
+      ),
+    );
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -1051,13 +1065,16 @@ class CustomerDetailScreen extends ConsumerWidget {
         ),
         const SizedBox(width: 8),
         Expanded(
-          child: Text(
-            value,
-            style: const TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
+          child: copyable
+              ? Align(
+                  alignment: Alignment.centerLeft,
+                  child: LongPressCopy(
+                    valueToCopy: value,
+                    label: label.toLowerCase(),
+                    child: valueText,
+                  ),
+                )
+              : valueText,
         ),
       ],
     );

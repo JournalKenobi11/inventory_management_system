@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/widgets/app_drawer_button.dart';
 
 import '../models/part.dart';
+import '../models/part_query.dart';
 import '../providers/part_provider.dart';
 import 'part_form_screen.dart';
 import '../../purchases/purchases.dart';
@@ -17,6 +18,210 @@ class PartListScreen extends ConsumerStatefulWidget {
 
 class _PartListScreenState extends ConsumerState<PartListScreen> {
   final TextEditingController _searchController = TextEditingController();
+  PartSortOption _sortOption = PartSortOption.lowStockPriority;
+  PartStockBracket _stockBracket = PartStockBracket.all;
+  PartPriceBracket _priceBracket = PartPriceBracket.all;
+  String? _selectedCategory;
+
+  bool get _hasActiveFilters =>
+      _sortOption != PartSortOption.lowStockPriority ||
+      _stockBracket != PartStockBracket.all ||
+      _priceBracket != PartPriceBracket.all ||
+      _selectedCategory != null;
+
+  void _resetFilters() {
+    setState(() {
+      _sortOption = PartSortOption.lowStockPriority;
+      _stockBracket = PartStockBracket.all;
+      _priceBracket = PartPriceBracket.all;
+      _selectedCategory = null;
+    });
+  }
+
+  Future<void> _openSortAndBracketSheet() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (sheetContext) {
+        return StatefulBuilder(
+          builder: (context, setModalState) {
+            void update(VoidCallback fn) {
+              setState(fn);
+              setModalState(() {});
+            }
+
+            return SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 20),
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Text(
+                            'Sort & Filter Inventory',
+                            style: Theme.of(context).textTheme.titleMedium
+                                ?.copyWith(fontWeight: FontWeight.bold),
+                          ),
+                          const Spacer(),
+                          if (_hasActiveFilters)
+                            TextButton(
+                              onPressed: () => update(() {
+                                _sortOption = PartSortOption.lowStockPriority;
+                                _stockBracket = PartStockBracket.all;
+                                _priceBracket = PartPriceBracket.all;
+                                _selectedCategory = null;
+                              }),
+                              child: const Text('Reset'),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      Text(
+                        'Sort By',
+                        style: Theme.of(context).textTheme.labelLarge,
+                      ),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: PartSortOption.values.map((option) {
+                          return ChoiceChip(
+                            label: Text(option.label),
+                            selected: _sortOption == option,
+                            onSelected: (_) =>
+                                update(() => _sortOption = option),
+                          );
+                        }).toList(),
+                      ),
+                      const SizedBox(height: 16),
+                      Text(
+                        'Selling Price Bracket',
+                        style: Theme.of(context).textTheme.labelLarge,
+                      ),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: PartPriceBracket.values.map((bracket) {
+                          return ChoiceChip(
+                            label: Text(bracket.label),
+                            selected: _priceBracket == bracket,
+                            onSelected: (_) =>
+                                update(() => _priceBracket = bracket),
+                          );
+                        }).toList(),
+                      ),
+                      const SizedBox(height: 16),
+                      Text(
+                        'Stock Status',
+                        style: Theme.of(context).textTheme.labelLarge,
+                      ),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: PartStockBracket.values.map((bracket) {
+                          return ChoiceChip(
+                            label: Text(bracket.label),
+                            selected: _stockBracket == bracket,
+                            onSelected: (_) =>
+                                update(() => _stockBracket = bracket),
+                          );
+                        }).toList(),
+                      ),
+                      const SizedBox(height: 16),
+                      SizedBox(
+                        width: double.infinity,
+                        child: FilledButton(
+                          onPressed: () => Navigator.of(sheetContext).pop(),
+                          child: const Text('Done'),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Widget _buildSortAndFilterBar(List<String> categories) {
+    final theme = Theme.of(context);
+    final sortOrPriceActive =
+        _sortOption != PartSortOption.lowStockPriority ||
+        _priceBracket != PartPriceBracket.all;
+
+    return SizedBox(
+      height: 44,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        children: [
+          ActionChip(
+            avatar: Icon(
+              Icons.tune,
+              size: 18,
+              color: sortOrPriceActive ? theme.colorScheme.primary : null,
+            ),
+            label: Text(
+              _sortOption == PartSortOption.lowStockPriority
+                  ? 'Sort'
+                  : _sortOption.label,
+            ),
+            backgroundColor: sortOrPriceActive
+                ? theme.colorScheme.primaryContainer
+                : null,
+            onPressed: _openSortAndBracketSheet,
+          ),
+          const SizedBox(width: 8),
+          for (final bracket in const [
+            PartStockBracket.outOfStock,
+            PartStockBracket.lowStock,
+            PartStockBracket.inStock,
+          ]) ...[
+            ChoiceChip(
+              label: Text(bracket.label),
+              selected: _stockBracket == bracket,
+              onSelected: (selected) {
+                setState(() {
+                  _stockBracket = selected ? bracket : PartStockBracket.all;
+                });
+              },
+            ),
+            const SizedBox(width: 8),
+          ],
+          if (_priceBracket != PartPriceBracket.all) ...[
+            InputChip(
+              label: Text(_priceBracket.label),
+              selected: true,
+              onDeleted: () {
+                setState(() => _priceBracket = PartPriceBracket.all);
+              },
+            ),
+            const SizedBox(width: 8),
+          ],
+          for (final category in categories) ...[
+            ChoiceChip(
+              label: Text(category),
+              selected: _selectedCategory == category,
+              onSelected: (selected) {
+                setState(() {
+                  _selectedCategory = selected ? category : null;
+                });
+              },
+            ),
+            const SizedBox(width: 8),
+          ],
+        ],
+      ),
+    );
+  }
 
   @override
   void dispose() {
@@ -40,7 +245,7 @@ class _PartListScreenState extends ConsumerState<PartListScreen> {
             child: Column(
         children: [
           Padding(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
             child: TextField(
               controller: _searchController,
               decoration: InputDecoration(
@@ -65,6 +270,14 @@ class _PartListScreenState extends ConsumerState<PartListScreen> {
               },
             ),
           ),
+          _buildSortAndFilterBar(
+            partsAsync.maybeWhen(
+              data: (parts) =>
+                  ref.read(partServiceProvider).extractCategories(parts),
+              orElse: () => const [],
+            ),
+          ),
+          const SizedBox(height: 8),
           Expanded(
             child: partsAsync.when(
               loading: () => const Center(child: CircularProgressIndicator()),
@@ -82,6 +295,32 @@ class _PartListScreenState extends ConsumerState<PartListScreen> {
                   return const Center(child: Text('No parts found.'));
                 }
 
+                final filteredParts = ref
+                    .read(partServiceProvider)
+                    .filterAndSortParts(
+                      parts,
+                      sortBy: _sortOption,
+                      stockBracket: _stockBracket,
+                      priceBracket: _priceBracket,
+                      category: _selectedCategory,
+                    );
+
+                if (filteredParts.isEmpty) {
+                  return Center(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Text('No parts match the selected filters.'),
+                        const SizedBox(height: 8),
+                        TextButton(
+                          onPressed: _resetFilters,
+                          child: const Text('Reset Filters'),
+                        ),
+                      ],
+                    ),
+                  );
+                }
+
                 return RefreshIndicator(
                   onRefresh: () {
                     return ref.read(partsProvider.notifier).loadParts();
@@ -92,16 +331,16 @@ class _PartListScreenState extends ConsumerState<PartListScreen> {
                       right: 16,
                       bottom: 88,
                     ),
-                    itemCount: parts.length,
+                    itemCount: filteredParts.length,
                     itemBuilder: (context, index) {
+                      final part = filteredParts[index];
                       return _PartCard(
-                        part: parts[index],
+                        part: part,
                         onEdit: () async {
                           final updated =
                               await Navigator.of(context).push<bool>(
                             MaterialPageRoute(
-                              builder: (_) =>
-                                  PartFormScreen(part: parts[index]),
+                              builder: (_) => PartFormScreen(part: part),
                             ),
                           );
 
@@ -116,7 +355,7 @@ class _PartListScreenState extends ConsumerState<PartListScreen> {
                               await Navigator.of(context).push<bool>(
                             MaterialPageRoute(
                               builder: (_) => PurchaseEntryScreen(
-                                preselectedPart: parts[index],
+                                preselectedPart: part,
                               ),
                             ),
                           );

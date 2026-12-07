@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 abstract class SecureStorageService {
@@ -11,20 +12,50 @@ class FlutterSecureStorageService implements SecureStorageService {
   final FlutterSecureStorage _storage;
 
   FlutterSecureStorageService([FlutterSecureStorage? storage])
-      : _storage = storage ?? const FlutterSecureStorage();
+      : _storage = storage ??
+            const FlutterSecureStorage(
+              aOptions: AndroidOptions(resetOnError: true),
+            );
 
   @override
-  Future<String?> read(String key) => _storage.read(key: key);
+  Future<String?> read(String key) async {
+    try {
+      return await _storage.read(key: key);
+    } on PlatformException {
+      return null;
+    }
+  }
 
   @override
-  Future<void> write(String key, String value) =>
-      _storage.write(key: key, value: value);
+  Future<void> write(String key, String value) async {
+    try {
+      await _storage.write(key: key, value: value);
+    } on PlatformException {
+      // Clear only the unreadable entry before retrying once.
+      try {
+        await _storage.delete(key: key);
+      } catch (_) {}
+      await _storage.write(key: key, value: value);
+    }
+  }
 
   @override
-  Future<void> delete(String key) => _storage.delete(key: key);
+  Future<void> delete(String key) async {
+    try {
+      await _storage.delete(key: key);
+    } on PlatformException {
+      // Safe no-op if key is already inaccessible.
+    }
+  }
 
   @override
-  Future<void> deleteAll() => _storage.deleteAll();
+  Future<void> deleteAll() async {
+    try {
+      await _storage.deleteAll();
+    } on PlatformException {
+      // Safe no-op on inaccessible keystore state.
+    }
+  }
 }
 
 class InMemorySecureStorageService implements SecureStorageService {

@@ -12,7 +12,8 @@ import '../services/share_service.dart';
 
 final backupRepositoryProvider = Provider<BackupRepository>((ref) {
   final db = ref.watch(appDatabaseProvider);
-  return SqliteBackupRepository(db);
+  final shopId = ref.watch(activeShopIdProvider);
+  return SqliteBackupRepository(db, shopId: shopId);
 });
 
 final pdfServiceProvider = Provider<PdfService>((ref) {
@@ -26,6 +27,10 @@ final backupServiceProvider = Provider<BackupService>((ref) {
 
 final shareServiceProvider = Provider<ShareService>((ref) {
   return ShareService();
+});
+
+final savedBackupsProvider = FutureProvider<List<LocalBackupFile>>((ref) async {
+  return ref.watch(backupServiceProvider).listSavedBackups();
 });
 
 final backupControllerProvider =
@@ -43,12 +48,18 @@ class BackupController extends AsyncNotifier<BackupSummary?> {
     state = const AsyncLoading();
     try {
       final summary = await ref.read(backupServiceProvider).createBackup();
+      ref.invalidate(savedBackupsProvider);
       state = AsyncData(summary);
       return summary;
     } catch (e, st) {
       state = AsyncError(e, st);
       rethrow;
     }
+  }
+
+  Future<void> deleteSavedBackup(File file) async {
+    await ref.read(backupServiceProvider).deleteSavedBackup(file);
+    ref.invalidate(savedBackupsProvider);
   }
 
   Future<RestoreResult> restoreFromFile(File file) async {
@@ -71,6 +82,22 @@ class BackupController extends AsyncNotifier<BackupSummary?> {
       final result = await ref
           .read(backupServiceProvider)
           .restoreFromJson(jsonContent);
+      state = const AsyncData(null);
+      return result;
+    } catch (e, st) {
+      state = AsyncError(e, st);
+      rethrow;
+    }
+  }
+
+  Future<RestoreResult> restoreFromTables(
+    Map<String, List<Map<String, dynamic>>> tablesData,
+  ) async {
+    state = const AsyncLoading();
+    try {
+      final result = await ref
+          .read(backupServiceProvider)
+          .restoreFromTables(tablesData);
       state = const AsyncData(null);
       return result;
     } catch (e, st) {

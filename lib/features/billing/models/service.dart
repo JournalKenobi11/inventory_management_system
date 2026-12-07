@@ -1,6 +1,12 @@
 import 'dart:convert';
 import 'labour_entry.dart';
 
+enum BillingMode {
+  newBill,
+  convertJobCard,
+  editInvoice,
+}
+
 enum ServiceStatus {
   pending('pending'),
   completed('completed'),
@@ -75,6 +81,21 @@ class Service {
     }
     return const [];
   }
+
+  List<LabourEntry> get inHouseLabourEntries =>
+      labourEntries.where((e) => !e.isOutsourced).toList();
+
+  List<LabourEntry> get outsourcedWorkEntries =>
+      labourEntries.where((e) => e.isOutsourced).toList();
+
+  double get inHouseLabourTotal =>
+      inHouseLabourEntries.fold(0.0, (sum, e) => sum + e.charge);
+
+  double get outsourcedChargeTotal =>
+      outsourcedWorkEntries.fold(0.0, (sum, e) => sum + e.charge);
+
+  double get outsourcedCost =>
+      outsourcedWorkEntries.fold(0.0, (sum, e) => sum + e.cost);
 
   Service copyWith({
     String? id,

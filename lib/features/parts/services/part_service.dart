@@ -4,6 +4,7 @@ import '../../../core/feature_gate/feature_key.dart';
 import '../../../core/utils/date_utils.dart';
 import '../../../core/utils/id_generator.dart';
 import '../models/part.dart';
+import '../models/part_query.dart';
 import '../models/stock_movement.dart';
 import '../repositories/interfaces/part_repository.dart';
 import '../repositories/interfaces/stock_movement_repository.dart';
@@ -49,16 +50,17 @@ class PartService {
       lowStockThreshold: lowStockThreshold,
     );
 
-    final existing = await repository.getByPartNumber(partNumber.trim());
+    final normalizedPartNumber = partNumber.trim().toLowerCase();
+    final existing = await repository.getByPartNumber(normalizedPartNumber);
 
     if (existing != null) {
-      throw DuplicatePartNumberException(partNumber.trim());
+      throw DuplicatePartNumberException(normalizedPartNumber);
     }
 
     final part = Part(
       id: IdGenerator.generate(),
-      partNumber: partNumber.trim(),
-      partName: partName.trim().toUpperCase(),
+      partNumber: normalizedPartNumber,
+      partName: partName.trim().toLowerCase(),
       category: _normalizeCategory(category),
       purchasePrice: purchasePrice,
       sellingPrice: sellingPrice,
@@ -91,7 +93,7 @@ class PartService {
   }
 
   Future<Part?> getPartByNumber(String partNumber) {
-    return repository.getByPartNumber(partNumber.trim());
+    return repository.getByPartNumber(partNumber.trim().toLowerCase());
   }
 
   /// Sorts a list of parts according to inventory priority:
@@ -100,6 +102,129 @@ class PartService {
   /// 3. Normal in-stock parts next (`currentStock > lowStockThreshold`), sorted alphabetically by partName.
   List<Part> sortPartsByInventoryPriority(List<Part> parts) {
     return List<Part>.from(parts)..sort(compareByInventoryPriority);
+  }
+
+  static const List<String> defaultCategories = [
+    'brakes',
+    'engine',
+    'lubricants',
+    'filters',
+    'electrical',
+    'clutch',
+    'suspension',
+    'tyres & wheels',
+    'cables',
+    'hardware',
+    'other',
+  ];
+
+  /// Extracts unique, sorted non-empty categories from [parts].
+  List<String> extractCategories(List<Part> parts) {
+    final categories = <String>{};
+    for (final part in parts) {
+      final normalized = _normalizeCategory(part.category);
+      if (normalized != null) {
+        categories.add(normalized);
+      }
+    }
+    return categories.toList()..sort();
+  }
+
+  /// Combines starter workshop categories with custom categories already used in [parts].
+  List<String> getCategorySuggestions(List<Part> parts) {
+    final existing = extractCategories(parts);
+    final merged = <String>[...defaultCategories];
+    for (final category in existing) {
+      if (!merged.contains(category)) {
+        merged.add(category);
+      }
+    }
+    return merged;
+  }
+
+  /// Filters and sorts [parts] by the selected brackets, category, and sort option.
+  List<Part> filterAndSortParts(
+    List<Part> parts, {
+    PartSortOption sortBy = PartSortOption.lowStockPriority,
+    PartStockBracket stockBracket = PartStockBracket.all,
+    PartPriceBracket priceBracket = PartPriceBracket.all,
+    String? category,
+  }) {
+    final normalizedCategory = _normalizeCategory(category);
+    final filtered = parts.where((part) {
+      if (!_matchesStockBracket(part, stockBracket)) return false;
+      if (!_matchesPriceBracket(part, priceBracket)) return false;
+      if (normalizedCategory != null &&
+          _normalizeCategory(part.category) != normalizedCategory) {
+        return false;
+      }
+      return true;
+    }).toList();
+
+    filtered.sort((a, b) => _compareByOption(a, b, sortBy));
+    return filtered;
+  }
+
+  bool _matchesStockBracket(Part part, PartStockBracket bracket) {
+    switch (bracket) {
+      case PartStockBracket.all:
+        return true;
+      case PartStockBracket.outOfStock:
+        return part.currentStock <= 0;
+      case PartStockBracket.lowStock:
+        return part.currentStock <= part.lowStockThreshold;
+      case PartStockBracket.inStock:
+        return part.currentStock > part.lowStockThreshold;
+    }
+  }
+
+  bool _matchesPriceBracket(Part part, PartPriceBracket bracket) {
+    switch (bracket) {
+      case PartPriceBracket.all:
+        return true;
+      case PartPriceBracket.under500:
+        return part.sellingPrice < 500;
+      case PartPriceBracket.from500To2000:
+        return part.sellingPrice >= 500 && part.sellingPrice <= 2000;
+      case PartPriceBracket.above2000:
+        return part.sellingPrice > 2000;
+    }
+  }
+
+  int _compareByOption(Part a, Part b, PartSortOption option) {
+    int cmp = 0;
+    switch (option) {
+      case PartSortOption.lowStockPriority:
+        return compareByInventoryPriority(a, b);
+      case PartSortOption.nameAsc:
+        cmp = a.partName.toLowerCase().compareTo(b.partName.toLowerCase());
+        break;
+      case PartSortOption.nameDesc:
+        cmp = b.partName.toLowerCase().compareTo(a.partName.toLowerCase());
+        break;
+      case PartSortOption.sellingPriceAsc:
+        cmp = a.sellingPrice.compareTo(b.sellingPrice);
+        break;
+      case PartSortOption.sellingPriceDesc:
+        cmp = b.sellingPrice.compareTo(a.sellingPrice);
+        break;
+      case PartSortOption.purchasePriceAsc:
+        cmp = a.purchasePrice.compareTo(b.purchasePrice);
+        break;
+      case PartSortOption.purchasePriceDesc:
+        cmp = b.purchasePrice.compareTo(a.purchasePrice);
+        break;
+      case PartSortOption.stockAsc:
+        cmp = a.currentStock.compareTo(b.currentStock);
+        break;
+      case PartSortOption.stockDesc:
+        cmp = b.currentStock.compareTo(a.currentStock);
+        break;
+    }
+    if (cmp != 0) return cmp;
+    final nameCmp = a.partName.toLowerCase().compareTo(b.partName.toLowerCase());
+    if (nameCmp != 0) return nameCmp;
+    return a.partNumber.toLowerCase().compareTo(b.partNumber.toLowerCase());
   }
 
   /// Comparator implementing the inventory priority ordering.
@@ -156,17 +281,18 @@ class PartService {
       lowStockThreshold: part.lowStockThreshold,
     );
 
+    final normalizedPartNumber = part.partNumber.trim().toLowerCase();
     final existing =
-        await repository.getByPartNumber(part.partNumber.trim());
+        await repository.getByPartNumber(normalizedPartNumber);
 
     if (existing != null && existing.id != part.id) {
-      throw DuplicatePartNumberException(part.partNumber.trim());
+      throw DuplicatePartNumberException(normalizedPartNumber);
     }
 
     await repository.update(
       part.copyWith(
-        partNumber: part.partNumber.trim(),
-        partName: part.partName.trim().toUpperCase(),
+        partNumber: normalizedPartNumber,
+        partName: part.partName.trim().toLowerCase(),
         category: _normalizeCategory(part.category),
       ),
     );
@@ -260,7 +386,7 @@ class PartService {
   }
 
   String? _normalizeCategory(String? category) {
-    final value = category?.trim();
+    final value = category?.trim().toLowerCase();
 
     if (value == null || value.isEmpty) {
       return null;

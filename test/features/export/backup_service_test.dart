@@ -1,9 +1,12 @@
+import 'dart:io';
+
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as p;
 
 import 'package:inventory_management_system/core/database/drift_transaction_runner.dart';
 import 'package:inventory_management_system/core/errors/app_exceptions.dart';
-import 'package:inventory_management_system/database/app_database.dart' hide Attendance;
+import 'package:inventory_management_system/database/app_database.dart' hide Attendance, Customer;
 import 'package:inventory_management_system/features/billing/billing.dart';
 import 'package:inventory_management_system/features/billing/repositories/sqlite/sqlite_invoice_repository.dart';
 import 'package:inventory_management_system/features/billing/repositories/sqlite/sqlite_service_part_repository.dart';
@@ -113,7 +116,7 @@ void main() {
     // 2. Export database to JSON
     final jsonString = await backupService.exportBackupJsonString();
     expect(jsonString.contains('Ravi Teja'), isTrue);
-    expect(jsonString.contains('NEX-FLT-01'), isTrue);
+    expect(jsonString.contains('nex-flt-01'), isTrue);
     expect(jsonString.contains('Electricity'), isTrue);
     expect(jsonString.contains('Mahesh'), isTrue);
 
@@ -140,7 +143,7 @@ void main() {
 
     final restoredParts = await partService.getAllParts();
     expect(restoredParts.length, equals(1));
-    expect(restoredParts.first.partNumber, equals('NEX-FLT-01'));
+    expect(restoredParts.first.partNumber, equals('nex-flt-01'));
     // Stock after 2 were billed: 15 - 2 = 13
     expect(restoredParts.first.currentStock, equals(13));
 
@@ -273,5 +276,56 @@ void main() {
       () => backupService.restoreFromJson(wrongAppJson),
       throwsA(isA<ValidationException>()),
     );
+  });
+
+  test('lists, deletes, and restores saved JSON and SQLite backup files', () async {
+    final tempDir = await Directory.systemTemp.createTemp('backup_list_test_');
+    try {
+      await customerService.createCustomer(
+        name: 'Suresh',
+        mobile: '9123456789',
+        vehicleName: 'Swift',
+      );
+
+      final summary = await backupService.createBackup(
+        customDirectoryPath: tempDir.path,
+      );
+      expect(summary.totalRecords, greaterThanOrEqualTo(1));
+
+      final listed = await backupService.listSavedBackups(
+        customDirectoryPath: tempDir.path,
+      );
+      expect(listed.length, 1);
+      expect(listed.first.totalRecords, summary.totalRecords);
+
+      // Export a .sqlite file from a separate source DB and restore via restoreFromFile
+      final sourceDbFile = File(p.join(tempDir.path, 'external_shop.sqlite'));
+      final sourceDb = AppDatabase.forTesting(NativeDatabase(sourceDbFile));
+      await SqliteCustomerRepository(sourceDb).create(
+        Customer(
+          id: 'cust-sqlite-1',
+          name: 'From SQLite File',
+          mobile: '9000011111',
+          vehicleName: 'Creta',
+          createdDate: '2026-12-03T10:00:00.000Z',
+        ),
+      );
+      await sourceDb.close();
+
+      final sqliteRestore = await backupService.restoreFromFile(sourceDbFile);
+      expect(sqliteRestore.success, isTrue);
+      final customers = await customerService.getCustomers();
+      expect(customers.any((c) => c.id == 'cust-sqlite-1'), isTrue);
+
+      await backupService.deleteSavedBackup(File(listed.first.path));
+      final afterDelete = await backupService.listSavedBackups(
+        customDirectoryPath: tempDir.path,
+      );
+      expect(afterDelete, isEmpty);
+    } finally {
+      if (await tempDir.exists()) {
+        await tempDir.delete(recursive: true);
+      }
+    }
   });
 }

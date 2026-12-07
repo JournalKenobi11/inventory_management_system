@@ -19,7 +19,7 @@ class SyncService {
   Timer? _debounceTimer;
   Timer? _periodicTimer;
   StreamSubscription<bool>? _connectivitySub;
-  bool _isSyncing = false;
+  Future<SyncResult>? _inFlightSync;
 
   SyncService({
     required this.syncRepository,
@@ -64,15 +64,9 @@ class SyncService {
   }
 
   Future<SyncResult> syncNow() async {
-    if (_isSyncing) {
-      final seq = await syncRepository.getLastPulledSeq();
-      final epoch = await syncRepository.getSyncEpoch();
-      return SyncResult(
-        pushedCount: 0,
-        pulledCount: 0,
-        latestSeq: seq,
-        syncEpoch: epoch,
-      );
+    final existing = _inFlightSync;
+    if (existing != null) {
+      return existing;
     }
 
     if (!await connectivityService.isOnline()) {
@@ -81,18 +75,35 @@ class SyncService {
 
     await featureGate.requireFeature(FeatureKey.serverSync);
 
-    _isSyncing = true;
+    final future = _performSyncNow().whenComplete(() {
+      _inFlightSync = null;
+    });
+    _inFlightSync = future;
+    return future;
+  }
+
+  Future<SyncResult> _performSyncNow() async {
     try {
       int pushed = 0;
       try {
         pushed = await pushPendingOutbox();
       } on ApiException catch (e) {
         if (e.statusCode == 409 && e.code == 'EPOCH_MISMATCH') {
-          await syncRepository.clearLocalDataForEpochReset();
           final serverEpoch =
               (e.details?['sync_epoch'] as num?)?.toInt();
+          final localEpoch = await syncRepository.getSyncEpoch();
+          final pendingCount = await syncRepository.getPendingCount();
+          if (serverEpoch != null &&
+              localEpoch > 0 &&
+              pendingCount == 0 &&
+              serverEpoch > localEpoch) {
+            await syncRepository.clearLocalDataForEpochReset();
+          }
           if (serverEpoch != null) {
             await syncRepository.setSyncEpoch(serverEpoch);
+          }
+          if (pendingCount > 0) {
+            pushed = await pushPendingOutbox();
           }
         } else {
           rethrow;
@@ -115,10 +126,70 @@ class SyncService {
         await onDeviceReplaced!();
       }
       rethrow;
-    } finally {
-      _isSyncing = false;
     }
   }
+
+  /// Pushes any pending local changes first, then clears local tables and
+  /// re-downloads the entire shop state from the cloud (`after_seq=0`).
+  Future<SyncResult> restoreFromCloud() async {
+    final existing = _inFlightSync;
+    if (existing != null) {
+      try {
+        await existing;
+      } catch (_) {
+        // Proceed with explicit cloud restore after in-flight sync finishes.
+      }
+    }
+
+    if (!await connectivityService.isOnline()) {
+      throw NetworkRequiredException('No internet connection for cloud restore.');
+    }
+
+    await featureGate.requireFeature(FeatureKey.serverSync);
+
+    final future = _performRestoreFromCloud().whenComplete(() {
+      _inFlightSync = null;
+    });
+    _inFlightSync = future;
+    return future;
+  }
+
+  Future<SyncResult> _performRestoreFromCloud() async {
+    try {
+      var pushed = 0;
+      if (await syncRepository.getPendingCount() > 0) {
+        pushed = await pushPendingOutbox();
+        if (await syncRepository.getPendingCount() > 0) {
+          throw ValidationException(
+            'Some local changes could not be uploaded yet. Please try Sync Now first.',
+          );
+        }
+      }
+
+      await syncRepository.clearLocalDataForEpochReset();
+      final pulled = await pullDelta();
+      await syncRepository.setLastSyncAt(AppDateUtils.nowIso());
+
+      final seq = await syncRepository.getLastPulledSeq();
+      final epoch = await syncRepository.getSyncEpoch();
+      return SyncResult(
+        pushedCount: pushed,
+        pulledCount: pulled,
+        latestSeq: seq,
+        syncEpoch: epoch,
+      );
+    } on DeviceSessionReplacedException {
+      if (onDeviceReplaced != null) {
+        await onDeviceReplaced!();
+      }
+      rethrow;
+    }
+  }
+
+  static const Set<String> _unsupportedOutboxEntityTypes = {
+    'shop_settings',
+    'shop_setting',
+  };
 
   Future<int> pushPendingOutbox({int batchSize = 100}) async {
     int totalPushed = 0;
@@ -128,11 +199,27 @@ class SyncService {
       final pending = await syncRepository.getPendingMutations(limit: batchSize);
       if (pending.isEmpty) break;
 
+      final unsupportedIds = pending
+          .where((m) => _unsupportedOutboxEntityTypes.contains(m.entityType))
+          .map((m) => m.id)
+          .toList();
+      if (unsupportedIds.isNotEmpty) {
+        await syncRepository.deleteMutations(unsupportedIds);
+      }
+
+      final sendable = pending
+          .where((m) => !_unsupportedOutboxEntityTypes.contains(m.entityType))
+          .toList();
+      if (sendable.isEmpty) {
+        if (pending.length < batchSize) break;
+        continue;
+      }
+
       final res = await apiClient.post(
         '/sync/push',
         body: {
           'sync_epoch': syncEpoch,
-          'mutations': pending.map((m) => m.toPushJson()).toList(),
+          'mutations': sendable.map((m) => m.toPushJson()).toList(),
         },
       );
 
@@ -149,7 +236,7 @@ class SyncService {
         await featureGate.saveEntitlementToken(entitlement);
       }
 
-      if (acked.length < pending.length) {
+      if (acked.length < sendable.length) {
         break;
       }
     }
@@ -174,7 +261,10 @@ class SyncService {
       final serverEpoch = (res['sync_epoch'] as num?)?.toInt();
       final localEpoch = await syncRepository.getSyncEpoch();
       if (serverEpoch != null && serverEpoch != localEpoch) {
-        await syncRepository.clearLocalDataForEpochReset();
+        final pendingCount = await syncRepository.getPendingCount();
+        if (localEpoch > 0 && pendingCount == 0 && serverEpoch > localEpoch) {
+          await syncRepository.clearLocalDataForEpochReset();
+        }
         await syncRepository.setSyncEpoch(serverEpoch);
       }
 

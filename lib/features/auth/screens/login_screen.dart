@@ -2,13 +2,21 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../providers/auth_provider.dart';
+import '../services/legacy_migration_service.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
-  const LoginScreen({super.key});
+  final bool isDeviceReplaced;
+
+  const LoginScreen({
+    super.key,
+    this.isDeviceReplaced = false,
+  });
 
   @override
   ConsumerState<LoginScreen> createState() => _LoginScreenState();
 }
+
+enum _AuthFormMode { signIn, signUp }
 
 class _LoginScreenState extends ConsumerState<LoginScreen> {
   final _formKey = GlobalKey<FormState>();
@@ -17,10 +25,52 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   final _emailController = TextEditingController();
   final _phoneController = TextEditingController();
   final _nameController = TextEditingController();
+  final _shopNameController = TextEditingController();
 
-  bool _isSignup = false;
+  _AuthFormMode _mode = _AuthFormMode.signIn;
+  bool _modeLockedByUser = false;
+  bool _obscurePassword = true;
   bool _isSubmitting = false;
   String? _errorText;
+  LegacyShopPreview? _legacyPreview;
+
+  bool get _isSignup => _mode == _AuthFormMode.signUp;
+
+  @override
+  void initState() {
+    super.initState();
+    Future.microtask(_detectLegacyData);
+  }
+
+  Future<void> _detectLegacyData() async {
+    try {
+      final preview = await ref
+          .read(legacyMigrationServiceProvider)
+          .detectLegacyDatabase();
+      if (!mounted || !preview.hasLegacyDatabase) return;
+      final legacySettings = preview.shopSettings;
+      setState(() {
+        _legacyPreview = preview;
+        if (legacySettings != null) {
+          if (_shopNameController.text.isEmpty) {
+            _shopNameController.text = legacySettings.businessName;
+          }
+          if (_nameController.text.isEmpty &&
+              legacySettings.ownerName.isNotEmpty) {
+            _nameController.text = legacySettings.ownerName;
+          }
+          if (_phoneController.text.isEmpty && legacySettings.phone.isNotEmpty) {
+            _phoneController.text = legacySettings.phone;
+          }
+        }
+        if (!_modeLockedByUser) {
+          _mode = _AuthFormMode.signUp;
+        }
+      });
+    } catch (_) {
+      // Safe no-op when platform path channels are unavailable (e.g. tests).
+    }
+  }
 
   @override
   void dispose() {
@@ -29,6 +79,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     _emailController.dispose();
     _phoneController.dispose();
     _nameController.dispose();
+    _shopNameController.dispose();
     super.dispose();
   }
 
@@ -47,6 +98,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           phone: _phoneController.text,
           password: _passwordController.text,
           displayName: _nameController.text,
+          businessName: _shopNameController.text,
         );
       } else {
         final result = await notifier.login(
@@ -117,7 +169,69 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     textAlign: TextAlign.center,
                     style: Theme.of(context).textTheme.headlineSmall,
                   ),
-                  const SizedBox(height: 24),
+                  const SizedBox(height: 16),
+                  SegmentedButton<_AuthFormMode>(
+                    segments: const [
+                      ButtonSegment<_AuthFormMode>(
+                        value: _AuthFormMode.signIn,
+                        label: Text('Sign In'),
+                        icon: Icon(Icons.login_rounded, size: 18),
+                      ),
+                      ButtonSegment<_AuthFormMode>(
+                        value: _AuthFormMode.signUp,
+                        label: Text('Create Account'),
+                        icon: Icon(Icons.person_add_alt_1_rounded, size: 18),
+                      ),
+                    ],
+                    selected: {_mode},
+                    onSelectionChanged: _isSubmitting
+                        ? null
+                        : (selection) => setState(() {
+                              _modeLockedByUser = true;
+                              _mode = selection.first;
+                              _errorText = null;
+                            }),
+                  ),
+                  const SizedBox(height: 20),
+                  if (widget.isDeviceReplaced) ...[
+                    Material(
+                      color: Theme.of(context).colorScheme.tertiaryContainer,
+                      borderRadius: BorderRadius.circular(8),
+                      child: Padding(
+                        padding: const EdgeInsets.all(12),
+                        child: Text(
+                          'Your account was signed in on another phone. '
+                          'Sign in again to continue—your local workshop data is kept safe.',
+                          style: TextStyle(
+                            color: Theme.of(context)
+                                .colorScheme
+                                .onTertiaryContainer,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                  ],
+                  if (_legacyPreview != null &&
+                      _legacyPreview!.hasLegacyDatabase) ...[
+                    Material(
+                      color: Theme.of(context).colorScheme.primaryContainer,
+                      borderRadius: BorderRadius.circular(8),
+                      child: Padding(
+                        padding: const EdgeInsets.all(12),
+                        child: Text(
+                          'Existing offline workshop data found (${_legacyPreview!.totalRecords} records). '
+                          'Create an account (or sign in) to link & back it up.',
+                          style: TextStyle(
+                            color: Theme.of(context)
+                                .colorScheme
+                                .onPrimaryContainer,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                  ],
                   if (_errorText != null) ...[
                     Material(
                       color: Theme.of(context).colorScheme.errorContainer,
@@ -145,6 +259,17 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       ),
                       validator: (v) => (v == null || v.trim().isEmpty)
                           ? 'Enter owner name'
+                          : null,
+                    ),
+                    const SizedBox(height: 12),
+                    TextFormField(
+                      controller: _shopNameController,
+                      decoration: const InputDecoration(
+                        labelText: 'Workshop / Shop Name',
+                        border: OutlineInputBorder(),
+                      ),
+                      validator: (v) => (v == null || v.trim().isEmpty)
+                          ? 'Enter workshop name'
                           : null,
                     ),
                     const SizedBox(height: 12),
@@ -185,10 +310,23 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   const SizedBox(height: 12),
                   TextFormField(
                     controller: _passwordController,
-                    obscureText: true,
-                    decoration: const InputDecoration(
+                    obscureText: _obscurePassword,
+                    decoration: InputDecoration(
                       labelText: 'Password',
-                      border: OutlineInputBorder(),
+                      border: const OutlineInputBorder(),
+                      suffixIcon: IconButton(
+                        tooltip: _obscurePassword
+                            ? 'Show password'
+                            : 'Hide password',
+                        icon: Icon(
+                          _obscurePassword
+                              ? Icons.visibility_outlined
+                              : Icons.visibility_off_outlined,
+                        ),
+                        onPressed: () => setState(
+                          () => _obscurePassword = !_obscurePassword,
+                        ),
+                      ),
                     ),
                     validator: (v) => (v == null || v.length < 6)
                         ? 'Minimum 6 characters'
@@ -210,7 +348,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     onPressed: _isSubmitting
                         ? null
                         : () => setState(() {
-                              _isSignup = !_isSignup;
+                              _modeLockedByUser = true;
+                              _mode = _isSignup
+                                  ? _AuthFormMode.signIn
+                                  : _AuthFormMode.signUp;
                               _errorText = null;
                             }),
                     child: Text(

@@ -9,10 +9,10 @@ void main() {
   group('ShopSettings Model', () {
     test('defaults match EstablishmentConfig', () {
       const settings = ShopSettings.defaults;
-      expect(settings.businessName, equals('Mestry Motors'));
+      expect(settings.businessName, equals('My Workshop'));
       expect(settings.ownerName, equals(''));
-      expect(settings.phone, equals('9359664276'));
-      expect(settings.services, equals('E-BIKE sales and services'));
+      expect(settings.phone, equals(''));
+      expect(settings.services, equals('Vehicle sales and services'));
       expect(settings.upiId, equals(''));
     });
 
@@ -63,8 +63,8 @@ void main() {
 
     test('getSettings returns seeded defaults from fresh database', () async {
       final settings = await service.getSettings();
-      expect(settings.businessName, equals('Mestry Motors'));
-      expect(settings.phone, equals('9359664276'));
+      expect(settings.businessName, equals('My Workshop'));
+      expect(settings.phone, equals(''));
     });
 
     test('saveSettings persists and retrieves updated settings', () async {

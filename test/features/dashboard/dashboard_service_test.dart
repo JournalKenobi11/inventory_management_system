@@ -163,4 +163,39 @@ void main() {
     final summary = await dashboardService.getSummary(singleDayRange);
     expect(summary.totalSales, equals(0.0));
   });
+
+  test('outsourced work deducts owner cost in COGS so profit is net margin',
+      () async {
+    final now = DateTime.now();
+    final range = DashboardDateRange(
+      start: DateTime(now.year, now.month, now.day),
+      end: DateTime(now.year, now.month, now.day),
+    );
+
+    final cust = await customerService.createCustomer(
+      name: 'Vikram',
+      mobile: '9876543211',
+      vehicleName: 'Activa',
+    );
+
+    await billingService.billService(
+      customerId: cust.id,
+      problemDesc: 'Lathe work',
+      labourEntries: const [
+        LabourEntry(
+          description: 'Lathe Turning',
+          charge: 1000.0,
+          isOutsourced: true,
+          cost: 800.0,
+          vendorName: 'Raju Lathe Works',
+        ),
+      ],
+      partsUsed: const [],
+    );
+
+    final summary = await dashboardService.getSummary(range);
+    expect(summary.totalSales, equals(1000.0));
+    expect(summary.cogs, equals(800.0));
+    expect(summary.profit, equals(200.0));
+  });
 }

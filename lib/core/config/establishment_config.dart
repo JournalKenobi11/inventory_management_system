@@ -7,15 +7,14 @@ class EstablishmentConfig {
   const EstablishmentConfig._();
 
   /// Legal / Trade name of the establishment
-  static const String name = 'Mestry Motors';
+  static const String name = 'My Workshop';
 
   /// Type and category of services provided
-  static const String services = 'E-BIKE sales and services';
+  static const String services = 'Vehicle sales and services';
 
   /// Owner / Establishment contact phone number
-  static const String phone = '9359664276';
+  static const String phone = '';
 
   /// Physical street address of the establishment
-  static const String address =
-      'Gala No. 1, Siddhi Sagar Apartments, Entry Gate Road, Dahanu East, Dist- Palghar';
+  static const String address = '';
 }
