@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../providers/auth_provider.dart';
 import '../services/legacy_migration_service.dart';
+import 'forgot_password_screen.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
   final bool isDeviceReplaced;
@@ -332,7 +333,28 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         ? 'Minimum 6 characters'
                         : null,
                   ),
-                  const SizedBox(height: 20),
+                  if (!_isSignup) ...[
+                    const SizedBox(height: 4),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: TextButton(
+                        onPressed: _isSubmitting
+                            ? null
+                            : () {
+                                Navigator.of(context).push(
+                                  MaterialPageRoute<void>(
+                                    builder: (_) => ForgotPasswordScreen(
+                                      initialIdentifier:
+                                          _identifierController.text.trim(),
+                                    ),
+                                  ),
+                                );
+                              },
+                        child: const Text('Forgot Password?'),
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 16),
                   FilledButton(
                     onPressed: _isSubmitting ? null : () => _submit(),
                     child: _isSubmitting

@@ -89,6 +89,8 @@ class _InvoiceOverviewScreenState extends ConsumerState<InvoiceOverviewScreen> {
         customerName: details.customer.name,
         customerMobile: details.customer.mobile,
         garageName: pdfData.garageName,
+        upiId: pdfData.effectiveUpi,
+        payableAmount: pdfData.payableAmount,
       );
     } catch (e) {
       if (mounted) {
@@ -125,6 +127,8 @@ class _InvoiceOverviewScreenState extends ConsumerState<InvoiceOverviewScreen> {
         customerName: details.customer.name,
         customerMobile: details.customer.mobile,
         garageName: pdfData.garageName,
+        upiId: pdfData.effectiveUpi,
+        payableAmount: pdfData.payableAmount,
       );
     } catch (e) {
       if (mounted) {

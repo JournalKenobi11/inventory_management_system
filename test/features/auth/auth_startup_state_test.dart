@@ -48,6 +48,18 @@ class _FakeAuthRepository implements AuthRepository {
   Future<void> logout({required String refreshToken}) async {}
 
   @override
+  Future<String> forgotPassword({required String emailOrPhone}) async =>
+      'Reset code sent.';
+
+  @override
+  Future<String> resetPassword({
+    required String emailOrPhone,
+    required String code,
+    required String newPassword,
+  }) async =>
+      'Password has been reset.';
+
+  @override
   Future<AuthLoginResult> setupShop({
     required String businessName,
     required String ownerName,

@@ -231,6 +231,22 @@ class AuthNotifier extends AsyncNotifier<AppSessionState> {
     return result;
   }
 
+  Future<String> forgotPassword({required String emailOrPhone}) {
+    return _service.forgotPassword(emailOrPhone: emailOrPhone);
+  }
+
+  Future<String> resetPassword({
+    required String emailOrPhone,
+    required String code,
+    required String newPassword,
+  }) {
+    return _service.resetPassword(
+      emailOrPhone: emailOrPhone,
+      code: code,
+      newPassword: newPassword,
+    );
+  }
+
   Future<void> signup({
     required String email,
     required String phone,

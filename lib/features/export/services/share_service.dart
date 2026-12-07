@@ -60,16 +60,46 @@ class ShareService {
     );
   }
 
+  /// Builds the share caption for an invoice PDF or image, including the
+  /// shop's UPI ID when [payableAmount] exceeds the ₹2,000 gallery-QR limit.
+  String buildInvoiceShareText({
+    required int invoiceNumber,
+    String? customerName,
+    String garageName = EstablishmentConfig.name,
+    String? upiId,
+    double? payableAmount,
+  }) {
+    final customerInfo = customerName != null ? ' for $customerName' : '';
+    final buffer = StringBuffer(
+      'Here is your invoice #$invoiceNumber$customerInfo from $garageName.',
+    );
+    final cleanUpi = upiId?.trim() ?? '';
+    if (cleanUpi.isNotEmpty && (payableAmount ?? 0) > 2000) {
+      buffer.write(
+        '\n\nPay via UPI ID: $cleanUpi'
+        '\n(For bills above ₹2,000, pay directly to this UPI ID in your UPI app.)',
+      );
+    }
+    buffer.write(' Thank you for your business!');
+    return buffer.toString();
+  }
+
   Future<ShareResult> shareInvoicePdf(
     File pdfFile, {
     required int invoiceNumber,
     String? customerName,
     String? customerMobile,
     String garageName = EstablishmentConfig.name,
+    String? upiId,
+    double? payableAmount,
   }) async {
-    final customerInfo = customerName != null ? ' for $customerName' : '';
-    final message =
-        'Here is your invoice #$invoiceNumber$customerInfo from $garageName. Thank you for your business!';
+    final message = buildInvoiceShareText(
+      invoiceNumber: invoiceNumber,
+      customerName: customerName,
+      garageName: garageName,
+      upiId: upiId,
+      payableAmount: payableAmount,
+    );
 
     return SharePlus.instance.share(
       ShareParams(
@@ -86,10 +116,16 @@ class ShareService {
     String? customerName,
     String? customerMobile,
     String garageName = EstablishmentConfig.name,
+    String? upiId,
+    double? payableAmount,
   }) async {
-    final customerInfo = customerName != null ? ' for $customerName' : '';
-    final message =
-        'Here is your invoice #$invoiceNumber$customerInfo from $garageName. Thank you for your business!';
+    final message = buildInvoiceShareText(
+      invoiceNumber: invoiceNumber,
+      customerName: customerName,
+      garageName: garageName,
+      upiId: upiId,
+      payableAmount: payableAmount,
+    );
 
     return SharePlus.instance.share(
       ShareParams(
@@ -177,6 +213,11 @@ class ShareService {
       buffer.writeln('UPI ID: ${upiId.trim()}');
       final amtStr = dueAmount.toStringAsFixed(2);
       buffer.writeln('Payment Link: upi://pay?pa=${upiId.trim()}&am=$amtStr');
+      if (dueAmount > 2000) {
+        buffer.writeln(
+          'Note: For amounts above ₹2,000, pay directly to the UPI ID above in your UPI app.',
+        );
+      }
       buffer.writeln('------------------------------------');
     }
 

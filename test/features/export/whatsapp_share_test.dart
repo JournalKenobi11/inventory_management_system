@@ -127,6 +127,42 @@ void main() {
       expect(result.isInvalidRecipient, isTrue);
       expect(result.errorMessage, contains('Could not format mobile number'));
     });
+
+    test('buildInvoiceShareText includes merchant UPI ID when payableAmount > 2000', () {
+      final text = shareService.buildInvoiceShareText(
+        invoiceNumber: 123,
+        customerName: 'Rahul Sharma',
+        garageName: 'Auto Care Garage',
+        upiId: 'autocare@okaxis',
+        payableAmount: 2650.0,
+      );
+
+      expect(text, contains('Pay via UPI ID: autocare@okaxis'));
+      expect(text, contains('above ₹2,000'));
+    });
+
+    test('buildInvoiceShareText omits UPI fallback when payableAmount <= 2000', () {
+      final text = shareService.buildInvoiceShareText(
+        invoiceNumber: 123,
+        customerName: 'Rahul Sharma',
+        garageName: 'Auto Care Garage',
+        upiId: 'autocare@okaxis',
+        payableAmount: 2000.0,
+      );
+
+      expect(text, isNot(contains('Pay via UPI ID:')));
+      expect(text, contains('Here is your invoice #123 for Rahul Sharma from Auto Care Garage. Thank you for your business!'));
+    });
+
+    test('formatInvoiceWhatsAppMessage adds >2000 direct UPI note when dueAmount > 2000', () {
+      final message = shareService.formatInvoiceWhatsAppMessage(
+        details: sampleDetails,
+        upiId: 'autocare@okaxis',
+      );
+
+      expect(message, contains('UPI ID: autocare@okaxis'));
+      expect(message, contains('For amounts above ₹2,000, pay directly to the UPI ID above'));
+    });
   });
 
   group('InvoicePdfData.fromDetails conversion', () {

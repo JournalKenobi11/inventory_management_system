@@ -38,4 +38,12 @@ abstract class AuthRepository {
     required String upiId,
     required String deviceId,
   });
+
+  Future<String> forgotPassword({required String emailOrPhone});
+
+  Future<String> resetPassword({
+    required String emailOrPhone,
+    required String code,
+    required String newPassword,
+  });
 }

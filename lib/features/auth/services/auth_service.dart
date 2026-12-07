@@ -213,6 +213,37 @@ class AuthService {
     return result;
   }
 
+  Future<String> forgotPassword({required String emailOrPhone}) async {
+    final clean = emailOrPhone.trim();
+    if (clean.isEmpty) {
+      throw ValidationException('Email or phone number is required.');
+    }
+    return repository.forgotPassword(emailOrPhone: clean);
+  }
+
+  Future<String> resetPassword({
+    required String emailOrPhone,
+    required String code,
+    required String newPassword,
+  }) async {
+    final cleanIdentifier = emailOrPhone.trim();
+    final cleanCode = code.trim();
+    if (cleanIdentifier.isEmpty) {
+      throw ValidationException('Email or phone number is required.');
+    }
+    if (cleanCode.length < 4) {
+      throw ValidationException('Please enter the reset code.');
+    }
+    if (newPassword.length < 6) {
+      throw ValidationException('Password must be at least 6 characters.');
+    }
+    return repository.resetPassword(
+      emailOrPhone: cleanIdentifier,
+      code: cleanCode,
+      newPassword: newPassword,
+    );
+  }
+
   Future<AuthLoginResult> login({
     required String emailOrPhone,
     required String password,

@@ -651,12 +651,38 @@ class PdfService {
   }
 
   pw.Widget _buildBottomPaymentQrSection(InvoicePdfData data) {
+    final upi = data.effectiveUpi;
     return pw.Center(
-      child: pw.BarcodeWidget(
-        barcode: pw.Barcode.qrCode(),
-        data: data.upiUri!,
-        width: 180,
-        height: 180,
+      child: pw.Column(
+        mainAxisSize: pw.MainAxisSize.min,
+        children: [
+          pw.BarcodeWidget(
+            barcode: pw.Barcode.qrCode(),
+            data: data.upiUri!,
+            width: 180,
+            height: 180,
+          ),
+          if (upi != null && upi.isNotEmpty) ...[
+            pw.SizedBox(height: 6),
+            pw.Text(
+              'UPI ID: $upi',
+              style: pw.TextStyle(
+                fontSize: 10,
+                fontWeight: pw.FontWeight.bold,
+              ),
+            ),
+            if (data.payableAmount > 2000) ...[
+              pw.SizedBox(height: 2),
+              pw.Text(
+                'For amounts above Rs. 2,000, pay directly to the UPI ID above.',
+                style: const pw.TextStyle(
+                  fontSize: 8.5,
+                  color: PdfColors.grey700,
+                ),
+              ),
+            ],
+          ],
+        ],
       ),
     );
   }
