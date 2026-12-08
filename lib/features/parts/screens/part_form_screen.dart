@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/part.dart';
+import '../models/part_intelligence.dart';
 import '../providers/part_provider.dart';
 
 class PartFormScreen extends ConsumerStatefulWidget {
@@ -25,12 +26,16 @@ class _PartFormScreenState extends ConsumerState<PartFormScreen> {
   late final TextEditingController _partNumberController;
   late final TextEditingController _partNameController;
   late final TextEditingController _categoryController;
+  late final FocusNode _categoryFocusNode;
   late final TextEditingController _purchasePriceController;
   late final TextEditingController _sellingPriceController;
   late final TextEditingController _stockController;
   late final TextEditingController _lowStockThresholdController;
 
   bool _saving = false;
+  bool _categoryManuallyEdited = false;
+  bool _categoryAutoFilled = false;
+  CategoryPrediction? _lastCategoryPrediction;
 
   @override
   void initState() {
@@ -47,6 +52,7 @@ class _PartFormScreenState extends ConsumerState<PartFormScreen> {
     _categoryController = TextEditingController(
       text: part?.category ?? '',
     );
+    _categoryFocusNode = FocusNode();
     _purchasePriceController = TextEditingController(
       text: part?.purchasePrice.toString() ?? '',
     );
@@ -66,11 +72,36 @@ class _PartFormScreenState extends ConsumerState<PartFormScreen> {
     _partNumberController.dispose();
     _partNameController.dispose();
     _categoryController.dispose();
+    _categoryFocusNode.dispose();
     _purchasePriceController.dispose();
     _sellingPriceController.dispose();
     _stockController.dispose();
     _lowStockThresholdController.dispose();
     super.dispose();
+  }
+
+  void _updateAutoFilledCategory(List<Part> existingParts) {
+    if (widget.isEditing || _categoryManuallyEdited) {
+      return;
+    }
+
+    final prediction = ref.read(partServiceProvider).predictCategory(
+          partName: _partNameController.text,
+          partNumber: _partNumberController.text,
+          existingParts: existingParts,
+        );
+
+    setState(() {
+      if (prediction != null) {
+        _categoryController.text = prediction.category;
+        _categoryAutoFilled = true;
+        _lastCategoryPrediction = prediction;
+      } else if (_categoryAutoFilled) {
+        _categoryController.clear();
+        _categoryAutoFilled = false;
+        _lastCategoryPrediction = null;
+      }
+    });
   }
 
   Future<void> _save() async {
@@ -155,8 +186,6 @@ class _PartFormScreenState extends ConsumerState<PartFormScreen> {
           data: (parts) => parts,
           orElse: () => const <Part>[],
         );
-    final categorySuggestions =
-        ref.read(partServiceProvider).getCategorySuggestions(existingParts);
 
     return Scaffold(
       appBar: AppBar(
@@ -182,6 +211,7 @@ class _PartFormScreenState extends ConsumerState<PartFormScreen> {
                     textCapitalization: TextCapitalization.none,
                     inputFormatters: [_LowercaseTextFormatter()],
                     textInputAction: TextInputAction.next,
+                    onChanged: (_) => _updateAutoFilledCategory(existingParts),
                     validator: (value) {
                       if (value == null || value.trim().isEmpty) {
                         return 'Enter part number';
@@ -199,6 +229,7 @@ class _PartFormScreenState extends ConsumerState<PartFormScreen> {
                     textCapitalization: TextCapitalization.none,
                     inputFormatters: [_LowercaseTextFormatter()],
                     textInputAction: TextInputAction.next,
+                    onChanged: (_) => _updateAutoFilledCategory(existingParts),
                     validator: (value) {
                       if (value == null || value.trim().isEmpty) {
                         return 'Enter part name';
@@ -207,51 +238,110 @@ class _PartFormScreenState extends ConsumerState<PartFormScreen> {
                     },
                   ),
                   const SizedBox(height: 16),
-                  TextFormField(
-                    controller: _categoryController,
-                    decoration: InputDecoration(
-                      labelText: 'Category',
-                      hintText: 'Select below or type a category',
-                      border: const OutlineInputBorder(),
-                      suffixIcon: _categoryController.text.isEmpty
-                          ? null
-                          : IconButton(
-                              icon: const Icon(Icons.clear),
-                              onPressed: () {
-                                _categoryController.clear();
-                                setState(() {});
-                              },
+                  LayoutBuilder(
+                    builder: (context, constraints) {
+                      return RawAutocomplete<String>(
+                        textEditingController: _categoryController,
+                        focusNode: _categoryFocusNode,
+                        optionsBuilder: (textEditingValue) {
+                          if (!_categoryFocusNode.hasFocus) {
+                            return const Iterable<String>.empty();
+                          }
+                          return ref
+                              .read(partServiceProvider)
+                              .filterCategorySuggestions(
+                                textEditingValue.text,
+                                existingParts,
+                              );
+                        },
+                        onSelected: (_) {
+                          setState(() {
+                            _categoryManuallyEdited = true;
+                            _categoryAutoFilled = false;
+                            _lastCategoryPrediction = null;
+                          });
+                        },
+                        fieldViewBuilder: (
+                          context,
+                          controller,
+                          focusNode,
+                          onFieldSubmitted,
+                        ) {
+                          String? helperText;
+                          if (_categoryAutoFilled &&
+                              _lastCategoryPrediction != null) {
+                            final pred = _lastCategoryPrediction!;
+                            helperText = pred.source ==
+                                        CategoryPredictionSource.shopHistory &&
+                                    pred.matchedPartName != null
+                                ? 'Auto-filled from similar shop part ("${pred.matchedPartName}")'
+                                : 'Auto-filled from part name';
+                          }
+                          return TextFormField(
+                            controller: controller,
+                            focusNode: focusNode,
+                            decoration: InputDecoration(
+                              labelText: 'Category',
+                              hintText: 'Search or type a category',
+                              helperText: helperText,
+                              border: const OutlineInputBorder(),
+                              suffixIcon: controller.text.isEmpty
+                                  ? null
+                                  : IconButton(
+                                      icon: const Icon(Icons.clear),
+                                      onPressed: () {
+                                        controller.clear();
+                                        setState(() {
+                                          _categoryManuallyEdited = true;
+                                          _categoryAutoFilled = false;
+                                          _lastCategoryPrediction = null;
+                                        });
+                                      },
+                                    ),
                             ),
-                    ),
-                    textCapitalization: TextCapitalization.none,
-                    inputFormatters: [_LowercaseTextFormatter()],
-                    textInputAction: TextInputAction.next,
-                    onChanged: (_) => setState(() {}),
-                  ),
-                  const SizedBox(height: 8),
-                  SizedBox(
-                    height: 40,
-                    child: ListView.separated(
-                      scrollDirection: Axis.horizontal,
-                      itemCount: categorySuggestions.length,
-                      separatorBuilder: (_, _) => const SizedBox(width: 8),
-                      itemBuilder: (context, index) {
-                        final category = categorySuggestions[index];
-                        final isSelected =
-                            _categoryController.text.trim().toLowerCase() ==
-                                category;
-                        return ChoiceChip(
-                          label: Text(category),
-                          selected: isSelected,
-                          onSelected: (selected) {
-                            setState(() {
-                              _categoryController.text =
-                                  selected ? category : '';
-                            });
-                          },
-                        );
-                      },
-                    ),
+                            textCapitalization: TextCapitalization.none,
+                            inputFormatters: [_LowercaseTextFormatter()],
+                            textInputAction: TextInputAction.next,
+                            onChanged: (_) {
+                              setState(() {
+                                _categoryManuallyEdited = true;
+                                _categoryAutoFilled = false;
+                                _lastCategoryPrediction = null;
+                              });
+                            },
+                            onFieldSubmitted: (_) => onFieldSubmitted(),
+                          );
+                        },
+                        optionsViewBuilder: (context, onSelected, options) {
+                          return Align(
+                            alignment: Alignment.topLeft,
+                            child: Material(
+                              elevation: 4,
+                              borderRadius: BorderRadius.circular(8),
+                              child: ConstrainedBox(
+                                constraints: BoxConstraints(
+                                  maxWidth: constraints.maxWidth,
+                                  maxHeight: 200,
+                                ),
+                                child: ListView.builder(
+                                  padding: EdgeInsets.zero,
+                                  shrinkWrap: true,
+                                  itemCount: options.length,
+                                  itemBuilder: (context, index) {
+                                    final option = options.elementAt(index);
+                                    return ListTile(
+                                      dense: true,
+                                      title: Text(option),
+                                      onTap: () => onSelected(option),
+                                    );
+                                  },
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                      );
+                    },
                   ),
                   const SizedBox(height: 16),
                   TextFormField(

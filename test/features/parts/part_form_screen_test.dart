@@ -21,7 +21,7 @@ void main() {
     });
 
     testWidgets(
-      'shows starter and existing custom category chips and populates Category on tap',
+      'removes category chips and shows starts-with suggestions only when typing',
       (tester) async {
         final service = PartService(SqlitePartRepository(db));
         await service.createPart(
@@ -44,27 +44,80 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        expect(find.text('brakes'), findsOneWidget);
-        expect(find.text('engine'), findsOneWidget);
+        // No ChoiceChip strip is rendered
+        expect(find.byType(ChoiceChip), findsNothing);
 
-        await tester.tap(find.text('brakes'));
+        // Tapping into empty Category field does not open suggestions
+        final categoryFinder = find.widgetWithText(TextFormField, 'Category');
+        await tester.tap(categoryFinder);
+        await tester.pumpAndSettle();
+        expect(find.text('brakes'), findsNothing);
+        expect(find.text('lubricants'), findsNothing);
+
+        // Typing 'l' shows 'lubricants' (starts-with only, not 'electrical' or 'clutch')
+        await tester.enterText(categoryFinder, 'l');
+        await tester.pumpAndSettle();
+        expect(find.text('lubricants'), findsOneWidget);
+        expect(find.text('electrical'), findsNothing);
+        expect(find.text('clutch'), findsNothing);
+
+        // Typing 'a' shows existing custom category 'ac & cooling' and tapping populates Category
+        await tester.enterText(categoryFinder, 'a');
+        await tester.pumpAndSettle();
+        expect(find.text('ac & cooling'), findsOneWidget);
+
+        await tester.tap(find.text('ac & cooling'));
         await tester.pumpAndSettle();
 
-        final categoryField = tester.widget<TextFormField>(
-          find.widgetWithText(TextFormField, 'Category'),
-        );
-        expect(categoryField.controller?.text, 'brakes');
+        final categoryField = tester.widget<TextFormField>(categoryFinder);
+        expect(categoryField.controller?.text, 'ac & cooling');
+      },
+    );
 
-        // Scroll horizontally to verify existing custom category is also suggested
-        await tester.scrollUntilVisible(
-          find.text('ac & cooling'),
-          200,
-          scrollable: find.descendant(
-            of: find.byType(ListView).last,
-            matching: find.byType(Scrollable),
+    testWidgets(
+      'auto-fills Category from Part Name and preserves manual user override',
+      (tester) async {
+        final service = PartService(SqlitePartRepository(db));
+        await service.createPart(
+          partNumber: 'oil-old',
+          partName: 'castrol activ 20w40',
+          category: 'lubricants',
+          purchasePrice: 280,
+          sellingPrice: 390,
+        );
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              appDatabaseProvider.overrideWithValue(db),
+            ],
+            child: const MaterialApp(
+              home: PartFormScreen(),
+            ),
           ),
         );
-        expect(find.text('ac & cooling'), findsOneWidget);
+        await tester.pumpAndSettle();
+
+        final partNameFinder = find.widgetWithText(TextFormField, 'Part Name');
+        final categoryFinder = find.widgetWithText(TextFormField, 'Category');
+
+        await tester.enterText(partNameFinder, 'Castrol Power1 10W30');
+        await tester.pumpAndSettle();
+
+        final categoryField = tester.widget<TextFormField>(categoryFinder);
+        expect(categoryField.controller?.text, 'lubricants');
+        expect(
+          find.textContaining('Auto-filled from similar shop part'),
+          findsOneWidget,
+        );
+
+        // Once user edits Category manually, typing in Part Name no longer overwrites it
+        await tester.enterText(categoryFinder, 'engine');
+        await tester.pumpAndSettle();
+        await tester.enterText(partNameFinder, 'Castrol Power1 10W30 Synthetic');
+        await tester.pumpAndSettle();
+
+        expect(categoryField.controller?.text, 'engine');
       },
     );
   });

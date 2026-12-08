@@ -303,6 +303,7 @@ class _PartListScreenState extends ConsumerState<PartListScreen> {
                       stockBracket: _stockBracket,
                       priceBracket: _priceBracket,
                       category: _selectedCategory,
+                      preserveOrder: _searchController.text.trim().isNotEmpty,
                     );
 
                 if (filteredParts.isEmpty) {

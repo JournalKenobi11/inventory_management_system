@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../parts/models/part.dart';
-import '../../parts/providers/part_provider.dart';
+import '../../parts/parts.dart';
 import '../providers/purchase_provider.dart';
+import 'bulk_purchase_scan_screen.dart';
 
 class PurchaseEntryScreen extends ConsumerStatefulWidget {
   final Part? preselectedPart;
@@ -139,6 +139,30 @@ class _PurchaseEntryScreenState
               child: ListView(
                 padding: const EdgeInsets.all(16),
                 children: [
+                  Card(
+                    child: ListTile(
+                      leading: const Icon(Icons.document_scanner_outlined),
+                      title: const Text('Scan Supplier Bill (Bulk)'),
+                      subtitle: const Text(
+                        'Photo-to-purchase with AI synonym matching',
+                      ),
+                      trailing: const Chip(
+                        visualDensity: VisualDensity.compact,
+                        label: Text('PRO', style: TextStyle(fontSize: 11)),
+                      ),
+                      onTap: () async {
+                        final saved = await Navigator.of(context).push<bool>(
+                          MaterialPageRoute(
+                            builder: (_) => const BulkPurchaseScanScreen(),
+                          ),
+                        );
+                        if (saved == true && context.mounted) {
+                          Navigator.of(context).pop(true);
+                        }
+                      },
+                    ),
+                  ),
+                  const SizedBox(height: 16),
                   partsAsync.when(
                     loading: () => const Center(
                       child: Padding(

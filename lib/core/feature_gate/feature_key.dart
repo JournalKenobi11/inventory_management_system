@@ -5,7 +5,8 @@ enum FeatureKey {
   personalFinance('personal_finance'),
   serverSync('server_sync'),
   serverBackup('server_backup'),
-  unlimitedParts('unlimited_parts');
+  unlimitedParts('unlimited_parts'),
+  invoiceScan('invoice_scan');
 
   final String wireKey;
   const FeatureKey(this.wireKey);

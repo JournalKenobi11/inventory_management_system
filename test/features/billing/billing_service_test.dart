@@ -365,5 +365,69 @@ void main() {
     expect(details.totalAmount, equals(3450.0));
     expect(details.items.length, equals(2));
   });
+
+  test('getSmartBillSuggestions recommends co-occurring parts and vehicle/job labour', () async {
+    final activaCust = await customerService.createCustomer(
+      name: 'Ramesh',
+      mobile: '9998887771',
+      vehicleName: 'Honda Activa 6G',
+    );
+    final engineOil = await partService.createPart(
+      partNumber: 'OIL-10W30',
+      partName: 'engine oil 10w30',
+      category: 'lubricants',
+      purchasePrice: 250,
+      sellingPrice: 380,
+      currentStock: 10,
+    );
+    final oilFilter = await partService.createPart(
+      partNumber: 'FLT-OIL',
+      partName: 'oil filter',
+      category: 'filters',
+      purchasePrice: 60,
+      sellingPrice: 120,
+      currentStock: 8,
+    );
+    final airFilterOutOfStock = await partService.createPart(
+      partNumber: 'FLT-AIR',
+      partName: 'air filter',
+      category: 'filters',
+      purchasePrice: 110,
+      sellingPrice: 190,
+      currentStock: 0,
+    );
+
+    // Seed 2 historical Activa services pairing engineOil + oilFilter + labour
+    for (var i = 0; i < 2; i++) {
+      await billingService.billService(
+        customerId: activaCust.id,
+        problemDesc: 'General Periodic Service',
+        labourCharge: 350,
+        labourEntries: const [
+          LabourEntry(description: 'General Service', charge: 350),
+        ],
+        partsUsed: [
+          ServicePartInput(partId: engineOil.id, quantity: 1),
+          ServicePartInput(partId: oilFilter.id, quantity: 1),
+        ],
+      );
+    }
+
+    final suggestions = await billingService.getSmartBillSuggestions(
+      customer: activaCust,
+      problemDesc: 'general service',
+      selectedPartIds: [engineOil.id],
+    );
+
+    expect(suggestions.parts, isNotEmpty);
+    expect(suggestions.parts.first.part.id, equals(oilFilter.id));
+    expect(
+      suggestions.parts.any((s) => s.part.id == airFilterOutOfStock.id),
+      isFalse,
+    );
+    expect(suggestions.labour, isNotEmpty);
+    expect(suggestions.labour.first.description, equals('General Service'));
+    expect(suggestions.labour.first.suggestedCharge, equals(350.0));
+  });
 }
 

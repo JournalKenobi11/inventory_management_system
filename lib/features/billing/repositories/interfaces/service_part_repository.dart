@@ -5,5 +5,7 @@ abstract class ServicePartRepository {
 
   Future<List<ServicePart>> getByServiceId(String serviceId);
 
+  Future<List<ServicePart>> getAll();
+
   Future<void> deleteByServiceId(String serviceId);
 }

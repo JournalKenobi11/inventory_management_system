@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -11,6 +13,7 @@ import '../models/invoice_details.dart';
 import '../models/labour_entry.dart';
 import '../models/service.dart';
 import '../models/service_part.dart';
+import '../models/smart_bill_suggestions.dart';
 import '../providers/billing_provider.dart';
 import 'invoice_overview_screen.dart';
 
@@ -43,6 +46,9 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
   final List<_OutsourcedInputItem> _outsourcedItems = [];
 
   final List<_SelectedPart> _selectedParts = [];
+  SmartBillSuggestions _smartSuggestions = const SmartBillSuggestions.empty();
+  Timer? _suggestionDebounce;
+  int _suggestionRequestSeq = 0;
 
   BillingMode get _billingMode {
     if (widget.existingInvoiceDetails != null) return BillingMode.editInvoice;
@@ -62,6 +68,11 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
     if (widget.existingInvoiceDetails != null) {
       _initExistingInvoice(widget.existingInvoiceDetails!);
     }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        _refreshSmartSuggestions();
+      }
+    });
   }
 
   void _initExistingPendingJob(Service job) {
@@ -153,6 +164,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
 
   @override
   void dispose() {
+    _suggestionDebounce?.cancel();
     _problemController.dispose();
     _serviceReportController.dispose();
     _advanceController.dispose();
@@ -225,6 +237,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
         _includeLabour = false;
       }
     });
+    _refreshSmartSuggestions();
   }
 
   void _toggleIncludeOutsourced(bool value) {
@@ -250,6 +263,71 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
         _includeOutsourced = false;
       }
     });
+  }
+
+  void _scheduleSmartSuggestionsRefresh() {
+    _suggestionDebounce?.cancel();
+    _suggestionDebounce = Timer(const Duration(milliseconds: 250), () {
+      if (mounted) {
+        _refreshSmartSuggestions();
+      }
+    });
+  }
+
+  Future<void> _refreshSmartSuggestions() async {
+    final requestSeq = ++_suggestionRequestSeq;
+    try {
+      final suggestions =
+          await ref.read(billingServiceProvider).getSmartBillSuggestions(
+                customer: _selectedCustomer,
+                problemDesc: _problemController.text,
+                selectedPartIds: _selectedParts.map((e) => e.part.id).toList(),
+                existingLabourDescriptions: _includeLabour
+                    ? _labourItems.map((e) => e.description).toList()
+                    : const [],
+              );
+      if (!mounted || requestSeq != _suggestionRequestSeq) return;
+      setState(() {
+        _smartSuggestions = suggestions;
+      });
+    } catch (_) {}
+  }
+
+  void _addSuggestedPart(Part part) {
+    if (_selectedParts.any((item) => item.part.id == part.id)) {
+      return;
+    }
+    if (part.currentStock <= 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('${part.partName} is out of stock.')),
+      );
+      return;
+    }
+    setState(() {
+      _selectedParts.add(_SelectedPart(part: part, quantity: 1));
+    });
+    _refreshSmartSuggestions();
+  }
+
+  void _addSuggestedLabour(LabourSuggestion suggestion) {
+    setState(() {
+      _includeLabour = true;
+      if (_labourItems.length == 1 &&
+          _labourItems.first.description.isEmpty &&
+          _labourItems.first.amount == 0) {
+        _labourItems.first.descriptionController.text = suggestion.description;
+        _labourItems.first.chargeController.text =
+            suggestion.suggestedCharge.toStringAsFixed(0);
+      } else {
+        _labourItems.add(
+          _LabourInputItem(
+            description: suggestion.description,
+            charge: suggestion.suggestedCharge.toStringAsFixed(0),
+          ),
+        );
+      }
+    });
+    _refreshSmartSuggestions();
   }
 
   Future<void> _createCustomer() async {
@@ -331,6 +409,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
       setState(() {
         _selectedCustomer = result;
       });
+      _refreshSmartSuggestions();
     }
   }
 
@@ -350,6 +429,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
       setState(() {
         _selectedCustomer = selected;
       });
+      _refreshSmartSuggestions();
     }
   }
 
@@ -379,12 +459,14 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
     setState(() {
       _selectedParts.add(_SelectedPart(part: selected, quantity: 1));
     });
+    _refreshSmartSuggestions();
   }
 
   void _removePart(int index) {
     setState(() {
       _selectedParts.removeAt(index);
     });
+    _refreshSmartSuggestions();
   }
 
   void _changeQuantity(int index, int quantity) {
@@ -825,6 +907,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
                 hintText: 'Customer complaints or initial inspection notes',
                 border: OutlineInputBorder(),
               ),
+              onChanged: (_) => _scheduleSmartSuggestionsRefresh(),
             ),
             const SizedBox(height: 12),
             TextField(
@@ -965,6 +1048,31 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
                     ),
                   ),
                 ],
+              ),
+            ],
+            if (_smartSuggestions.labour.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              Text(
+                'Suggested Labour',
+                style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                      color: Theme.of(context).colorScheme.primary,
+                      fontWeight: FontWeight.w600,
+                    ),
+              ),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                children: _smartSuggestions.labour.map((suggestion) {
+                  return ActionChip(
+                    avatar: const Icon(Icons.auto_awesome, size: 16),
+                    label: Text(
+                      '+ ${suggestion.description} (₹${suggestion.suggestedCharge.toStringAsFixed(0)})',
+                    ),
+                    tooltip: suggestion.reason,
+                    onPressed: () => _addSuggestedLabour(suggestion),
+                  );
+                }).toList(),
               ),
             ],
           ],
@@ -1189,6 +1297,31 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
               ],
             ),
             const SizedBox(height: 12),
+            if (_smartSuggestions.parts.isNotEmpty) ...[
+              Text(
+                'Usually goes with this',
+                style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                      color: Theme.of(context).colorScheme.primary,
+                      fontWeight: FontWeight.w600,
+                    ),
+              ),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                children: _smartSuggestions.parts.map((suggestion) {
+                  return ActionChip(
+                    avatar: const Icon(Icons.auto_awesome, size: 16),
+                    label: Text(
+                      '+ ${suggestion.part.partName} (₹${suggestion.part.sellingPrice.toStringAsFixed(0)})',
+                    ),
+                    tooltip: suggestion.reason,
+                    onPressed: () => _addSuggestedPart(suggestion.part),
+                  );
+                }).toList(),
+              ),
+              const SizedBox(height: 12),
+            ],
             if (_selectedParts.isEmpty)
               const Text('No parts added.')
             else
@@ -1375,16 +1508,17 @@ class _OutsourcedInputItem {
       double.tryParse(chargeController.text.trim()) ?? 0.0;
 }
 
-class _SearchablePartDialog extends StatefulWidget {
+class _SearchablePartDialog extends ConsumerStatefulWidget {
   final List<Part> parts;
 
   const _SearchablePartDialog({required this.parts});
 
   @override
-  State<_SearchablePartDialog> createState() => _SearchablePartDialogState();
+  ConsumerState<_SearchablePartDialog> createState() =>
+      _SearchablePartDialogState();
 }
 
-class _SearchablePartDialogState extends State<_SearchablePartDialog> {
+class _SearchablePartDialogState extends ConsumerState<_SearchablePartDialog> {
   final TextEditingController _searchController = TextEditingController();
   String _query = '';
   String? _selectedCategory;
@@ -1397,26 +1531,13 @@ class _SearchablePartDialogState extends State<_SearchablePartDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final categories = widget.parts
-        .map((p) => p.category?.trim())
-        .where((c) => c != null && c.isNotEmpty)
-        .cast<String>()
-        .toSet()
-        .toList()
-      ..sort();
-
-    final filtered = widget.parts.where((part) {
-      if (_selectedCategory != null &&
-          part.category?.trim() != _selectedCategory) {
-        return false;
-      }
-      if (_query.isEmpty) return true;
-      final q = _query.toLowerCase();
-      final nameMatches = part.partName.toLowerCase().contains(q);
-      final numMatches = part.partNumber.toLowerCase().contains(q);
-      final catMatches = part.category?.toLowerCase().contains(q) ?? false;
-      return nameMatches || numMatches || catMatches;
-    }).toList();
+    final partService = ref.read(partServiceProvider);
+    final categories = partService.extractCategories(widget.parts);
+    final filtered = partService.searchParts(
+      widget.parts,
+      _query,
+      category: _selectedCategory,
+    );
 
     final screenSize = MediaQuery.sizeOf(context);
     final dialogWidth = (screenSize.width - 48).clamp(260.0, 550.0);

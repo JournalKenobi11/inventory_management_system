@@ -19,17 +19,18 @@ The **Garage & Inventory Management System** is a standalone, local-first Flutte
 - **Executive Dashboard & Analytical Reporting:** Real-time metrics on gross sales, net profit, inventory valuation, category breakdowns, and exportable PDF summaries.
 - **Backup & Disaster Recovery:** Complete JSON and SQLite database export/import with strict schema versioning and WhatsApp/system sharing.
 
-### Local-First & Offline Architecture
-The application runs **100% offline and locally**. There are no cloud endpoints, remote databases, or external telemetry requirements. All data is persisted directly onto the device using SQLite via **Drift** (a type-safe reactive persistence framework for Dart/Flutter).
+### Hybrid Offline-First & SaaS Architecture
+The application operates **offline-first** for daily workshop operations (billing, inventory, job cards, reporting) using local SQLite via **Drift**, and synchronizes with a FastAPI + PostgreSQL backend (see [Hybrid_SaaS_Architecture.md](file:///c:/Users/aasha/OneDrive/Desktop/inventory_management_system/docs/Hybrid_SaaS_Architecture.md)) for authentication, single-active-device enforcement, Pro entitlement gating, cloud sync/backups, online-only deletes/personal finance, and Pro invoice scanning.
 
 ### Core Technology Stack
 - **UI Framework:** Flutter (Targeting Android, iOS, Windows, Desktop) with **Material 3 (M3)** design system.
 - **State Management:** **Riverpod** (`flutter_riverpod: ^3.3.2`) with `Provider`, `FutureProvider`, `NotifierProvider`, and `AsyncNotifierProvider`.
 - **Database Engine:** SQLite through **Drift** (`drift: ^2.34.2`, `sqlite3_flutter_libs: ^0.6.0+eol`, `drift_dev: ^2.34.0`).
-- **File System & Paths:** `path_provider: ^2.1.6`, `path: ^1.9.1`.
+- **Networking, Auth & Security:** `http`, `flutter_secure_storage`, `connectivity_plus`, `cryptography` (Ed25519 offline entitlement verification), `crypto`, `device_info_plus`.
+- **File System & Pickers:** `path_provider: ^2.1.6`, `path: ^1.9.1`, `file_picker: ^13.4.1`.
 - **Identifiers:** Version 4 UUIDs generated via `uuid: ^4.6.0`.
-- **Reporting & Visualizations:** `fl_chart: ^1.2.0` for analytics; `pdf: ^3.13.1` for document generation.
-- **Sharing & Interop:** `share_plus: ^13.3.1` for document dispatch; `url_launcher: ^6.3.3` for direct WhatsApp dispatch.
+- **Reporting & Visualizations:** `fl_chart: ^1.2.0` for analytics; `pdf: ^3.13.1` and `printing: ^5.13.2` for document generation.
+- **Sharing & Interop:** `share_plus: ^13.3.1`, `url_launcher: ^6.3.3`, `qr_flutter: ^4.1.0`.
 
 ### Strict Architectural Layering
 The codebase is structured around a strict one-directional layering pattern:
@@ -74,31 +75,51 @@ The project code resides strictly under `lib/` and conforms to feature-driven mo
 ```text
 lib/
 ├── core/
+│   ├── config/
+│   │   └── establishment_config.dart      # Default shop profile fallback template
+│   ├── database/
+│   │   ├── transaction_runner.dart        # Storage-agnostic transaction abstraction
+│   │   └── drift_transaction_runner.dart  # Drift transaction implementation
 │   ├── di/
-│   │   └── providers.dart               # Global core providers (appDatabaseProvider)
+│   │   └── providers.dart                 # Global core providers (DB, API, FeatureGate)
 │   ├── errors/
-│   │   └── app_exceptions.dart          # Typed business exceptions
+│   │   └── app_exceptions.dart            # Typed business, auth & gating exceptions
+│   ├── feature_gate/
+│   │   ├── feature_gate_service.dart      # Ed25519 entitlement + 24h offline grace guard
+│   │   ├── feature_key.dart               # FeatureKey & SubscriptionTier enums
+│   │   └── feature_gated_widget.dart      # Reusable Pro paywall wrapper
+│   ├── network/
+│   │   ├── api_client.dart                # Authenticated HTTP client + token refresh
+│   │   ├── api_config.dart                # Base URL & Ed25519 public keys
+│   │   ├── connectivity_service.dart      # Online/offline check
+│   │   ├── remote_delete_gateway.dart     # Server-first delete coordination
+│   │   └── secure_storage_service.dart    # Token & entitlement storage
 │   ├── utils/
-│   │   ├── date_utils.dart              # Standard ISO-8601 serialization helpers
-│   │   ├── id_generator.dart            # UUID v4 generator
-│   │   └── phone_number_utils.dart      # WhatsApp phone normalization
+│   │   ├── date_utils.dart                # Standard ISO-8601 serialization helpers
+│   │   ├── fuzzy_text_matcher.dart        # Typo-tolerant & spec-safe text matching
+│   │   ├── id_generator.dart              # UUID v4 generator
+│   │   ├── phone_number_utils.dart        # WhatsApp phone normalization
+│   │   └── responsive_utils.dart          # Responsive layout breakpoints
 │   └── widgets/
-│       └── app_drawer_button.dart       # Reusable top-left hamburger button (☰)
+│       └── app_drawer_button.dart         # Reusable top-left hamburger button (☰)
 ├── database/
-│   ├── app_database.dart                # Drift database definition, tables, migrations
-│   └── app_database.g.dart              # Generated Drift code (build_runner)
+│   ├── app_database.dart                  # Drift database definition, tables, migrations
+│   └── app_database.g.dart                # Generated Drift code (build_runner)
 ├── features/
-│   ├── billing/                         # Module 4: Job-card billing, invoicing, line items
-│   ├── customers/                       # Module 1: Customer profiles & billing history
-│   ├── dashboard/                       # Module 7: Executive KPI summary
-│   ├── expenses/                        # Module 5: Garage operational expense ledger
-│   ├── export/                          # Module 9: Backup, restore, PDF generation, WhatsApp sharing
-│   ├── parts/                           # Module 2: Spare parts catalog & stock levels
-│   ├── personal_finance/                # Module 10: Owner's personal money ledger
-│   ├── purchases/                       # Module 3: Supplier stock-in procurement
-│   ├── reports/                         # Module 8: Financial statements & parts performance
-│   └── salaries/                        # Module 6: Employees, salary payments & attendance
-└── main.dart                            # Application entry point, App shell & NavigationDrawer
+│   ├── auth/                              # Auth, shop onboarding, legacy DB migration
+│   ├── billing/                           # Module 4: Job-card billing, invoicing, line items
+│   ├── customers/                         # Module 1: Customer profiles & billing history
+│   ├── dashboard/                         # Module 7: Executive KPI summary
+│   ├── expenses/                          # Module 5: Garage operational expense ledger
+│   ├── export/                            # Module 9: Backup, restore, PDF generation, WhatsApp sharing
+│   ├── parts/                             # Module 2: Spare parts catalog & stock levels
+│   ├── personal_finance/                  # Module 10: Owner's personal money ledger (online-only)
+│   ├── purchases/                         # Module 3: Supplier stock-in procurement & bill scan
+│   ├── reports/                           # Module 8: Financial statements & parts performance
+│   ├── salaries/                          # Module 6: Employees, salary payments & attendance
+│   ├── settings/                          # Shop profile & UPI QR settings
+│   └── sync/                              # Offline-first push/pull sync outbox engine
+└── main.dart                              # Application entry point, App shell & NavigationDrawer
 ```
 
 ### Feature Breakdown
@@ -200,9 +221,9 @@ The repository enforces strict architectural guardrails documented in [AGENTS.md
 
 The database is defined in [lib/database/app_database.dart](file:///c:/Users/aasha/OneDrive/Desktop/inventory_management_system/lib/database/app_database.dart). It uses SQLite via Drift native bindings.
 
-- **Disk File Location:** `inventory_management.sqlite` in the application documents directory (via `getApplicationDocumentsDirectory()`).
-- **Current Schema Version:** `3`.
-- **Migration Strategy:** `MigrationStrategy` handling incremental upgrades from version 1 to 2 (adding `Attendances`) and version 2 to 3 (adding `PersonalFinanceAccounts` and `PersonalFinanceTransactions`).
+- **Disk File Location:** Per-shop database `shop_<shop_id>.sqlite` (via `AppDatabase.forShop(shopId)`) or fallback `inventory_management.sqlite` in the application documents directory.
+- **Current Schema Version:** `9`.
+- **Migration Strategy:** `MigrationStrategy` handling incremental upgrades through `v9` (adding `Attendances`, `PersonalFinanceAccounts`/`PersonalFinanceTransactions`, `StockMovements`, job-card/advance fields, `ShopSettingsTable`, `SyncOutbox`, `SyncState`, and sync metadata columns `updatedAt`/`isDeleted`).
 
 ### Complete Database Schema Reference
 
@@ -772,6 +793,11 @@ class AppException implements Exception {
 | `NotFoundException` | Service Layer | Entity ID missing in database lookup. | Error screen or toast indicating record was not found. |
 | `InsufficientStockException`| `BillingService` | Part stock count is lower than quantity requested in service. | Blocks invoice creation; informs user of stock shortage. |
 | `DuplicatePartNumberException`| `PartService` | Attempt to register part with an SKU already in use. | Rejects form save; highlights part number input. |
+| `NetworkRequiredException` | API Repositories | Action requires live internet (e.g., Auth, Personal Finance, Bill Scan). | Prompts user to connect to the internet. |
+| `DeviceSessionReplacedException` | `ApiClient` / `FeatureGateService` | Another device took over the active single-device session. | Clears session tokens and returns cleanly to `LoginScreen`. |
+| `OfflineGraceExpiredException` | `FeatureGateService` | 24-hour offline verification grace period has elapsed. | Enters read-only mode until online re-verification. |
+| `FeatureGatedException` | Services / `ApiClient` | Free-tier limit reached or Pro-only feature accessed without entitlement. | Displays Pro upgrade / access prompt. |
+| `AuthException` / `ApiException` | `ApiClient` / `AuthService` | Authentication failure or structured backend API error. | Shows user-friendly error message from server `detail`. |
 
 ---
 
@@ -839,3 +865,32 @@ graph TD
 - Features depend strictly on the **public export** barrel files of other features.
 - Cross-feature logic flows exclusively through **Services** (e.g., `BillingService` calls `PartService` and `CustomerService`).
 - `PersonalFinance` has zero operational dependencies on garage inventory, billing, or expenses, maintaining complete domain isolation.
+
+---
+
+## 25. On-Device Intelligence & Bulk Procurement
+
+All scoring, matching, and prediction logic lives in pure Dart utilities and `services/` (never in Screens, Providers, or SQLite Repositories).
+
+### 25.1 Forgiving Part Search & Spec Protection
+- **Utility:** `FuzzyTextMatcher` (`lib/core/utils/fuzzy_text_matcher.dart`) provides tokenization (including hyphen/slash-joined variants such as `10w-30` → `10w30`), Optimal String Alignment (Damerau-Levenshtein), character n-gram Dice similarity, and `scoreQueryMatch` / `phraseSimilarity`.
+- **Numeric / Spec Guard:** Tokens containing digits (e.g., `10w30` vs `10w40`, SKU codes) are never edit-distance fuzzed so distinct grades/part numbers are not conflated.
+- **Consumers:** `PartService.searchParts(...)` powers both Inventory search (`PartNotifier.searchParts`, `PartListScreen` with `preserveOrder: true` when searching) and Billing part selection (`_SearchablePartDialog` in `BillingScreen`).
+
+### 25.2 Category Autocomplete & Auto-Prediction
+- **Starts-With Category Search:** `PartService.filterCategorySuggestions(query, parts)` powers a `RawAutocomplete<String>` field on `PartFormScreen` (replacing the legacy horizontal `ChoiceChip` bar). Suggestions only open when the `Category` field is focused and non-empty.
+- **Part Name → Category Auto-Fill:** `PartService.predictCategory(partName, partNumber, existingParts)` combines shop-history k-NN / token-bigram IDF scoring with starter workshop priors and viscosity regex detection (`\d{1,2}w[-]?\d{2}` → `lubricants`). On `PartFormScreen`, typing `Part Name` auto-fills `Category` until the user manually edits or clears it.
+
+### 25.3 Smart Bill Helper ("What usually goes with this?")
+- **Repository Support:** `ServicePartRepository.getAll()` (`SqliteServicePartRepository`, filtering `isDeleted = false`) exposes historical bill-part associations to `BillingService`.
+- **Recommendation Engine:** `BillingService.getSmartBillSuggestions(...)` returns `SmartBillSuggestions` (`PartSuggestion` + `LabourSuggestion`) using three signals over completed `Service` records:
+  1. **Co-occurrence Lift** against currently selected `selectedPartIds`.
+  2. **Vehicle Affinity** matching `Customer.vehicleName`.
+  3. **Problem Description Affinity** matching `Service.problemDesc` (including median historical `LabourEntry` charges).
+- **UI:** `BillingScreen` surfaces 1-tap `ActionChip`s under **Usually goes with this** (Parts) and **Suggested Labour** (Labour Charges).
+
+### 25.4 Photo-to-Purchase Bulk Import (Pro)
+- **Models & Contracts:** `bulk_purchase_models.dart`, `PurchaseInvoiceScanRepository`, and `ApiPurchaseInvoiceScanRepository` (`POST /purchases/extract-invoice` via `ApiClient`).
+- **Hydration & Matching:** `PurchaseService.scanSupplierInvoice(...)` enforces `FeatureGateService` Pro/writable checks (`FeatureKey.invoiceScan` or `SubscriptionTier.pro`), then `buildDraftFromExtractedResult(...)` combines backend `pgvector` semantic matches with local `PartService.findBestCatalogMatch` fallback, category prediction, math-mismatch flags, and catalog cost-delta calculation.
+- **Atomic Bulk Commit:** `PurchaseService.recordBulkPurchases(...)` creates any new parts (`currentStock: 0` first so `'initial'` movement is not double-counted), optionally updates existing part prices, creates `Purchase` rows, calls `PartService.adjustStock(..., movementType: 'purchase')`, and enqueues `'part'` and `'purchase'` `sync_outbox` mutations inside a single `TransactionRunner.run(...)`.
+- **UI:** `BulkPurchaseScanScreen` (launched from `PurchaseEntryScreen`) provides `FeatureGatedWidget` gating, image selection (`FilePicker`), editable draft cards, manual catalog re-matching, and batch save.

@@ -65,20 +65,6 @@ class PartNotifier extends AsyncNotifier<List<Part>> {
 
   Future<void> searchParts(String query) async {
     final parts = await service.getAllParts();
-
-    final normalizedQuery = query.trim().toLowerCase();
-
-    if (normalizedQuery.isEmpty) {
-      state = AsyncData(parts);
-      return;
-    }
-
-    final filtered = parts.where((part) {
-      return part.partNumber.toLowerCase().contains(normalizedQuery) ||
-          part.partName.toLowerCase().contains(normalizedQuery) ||
-          (part.category?.toLowerCase().contains(normalizedQuery) ?? false);
-    }).toList();
-
-    state = AsyncData(service.sortPartsByInventoryPriority(filtered));
+    state = AsyncData(service.searchParts(parts, query));
   }
 }

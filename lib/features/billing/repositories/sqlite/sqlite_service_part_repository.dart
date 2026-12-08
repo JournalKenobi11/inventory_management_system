@@ -45,6 +45,14 @@ class SqliteServicePartRepository
   }
 
   @override
+  Future<List<ServicePart>> getAll() async {
+    final query = database.select(database.serviceParts)
+      ..where((tbl) => tbl.isDeleted.equals(false));
+    final rows = await query.get();
+    return rows.map(_toModel).toList();
+  }
+
+  @override
   Future<void> deleteByServiceId(String serviceId) async {
     await (database.delete(database.serviceParts)
           ..where((tbl) => tbl.serviceId.equals(serviceId)))

@@ -1,9 +1,12 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/di/providers.dart';
-import '../../parts/providers/part_provider.dart';
+import '../../parts/parts.dart';
 import '../../sync/sync.dart';
+import '../models/bulk_purchase_models.dart';
 import '../models/purchase.dart';
+import '../repositories/api/api_purchase_invoice_scan_repository.dart';
+import '../repositories/interfaces/purchase_invoice_scan_repository.dart';
 import '../repositories/interfaces/purchase_repository.dart';
 import '../repositories/sqlite/sqlite_purchase_repository.dart';
 import '../services/purchase_service.dart';
@@ -12,6 +15,14 @@ final purchaseRepositoryProvider = Provider<PurchaseRepository>((ref) {
   final database = ref.watch(appDatabaseProvider);
 
   return SqlitePurchaseRepository(database);
+});
+
+final purchaseInvoiceScanRepositoryProvider =
+    Provider<PurchaseInvoiceScanRepository>((ref) {
+  return ApiPurchaseInvoiceScanRepository(
+    apiClient: ref.watch(apiClientProvider),
+    connectivityService: ref.watch(connectivityServiceProvider),
+  );
 });
 
 final purchaseServiceProvider = Provider<PurchaseService>((ref) {
@@ -39,6 +50,7 @@ final purchaseServiceProvider = Provider<PurchaseService>((ref) {
       syncService.scheduleDebouncedSync();
     },
     ref.watch(featureGateServiceProvider),
+    ref.watch(purchaseInvoiceScanRepositoryProvider),
   );
 });
 
@@ -74,6 +86,20 @@ class PurchasesNotifier extends AsyncNotifier<List<Purchase>> {
 
       return service.getAllPurchases();
     });
+  }
+
+  Future<BulkPurchaseResult> recordBulkPurchases(
+    List<BulkPurchaseLineInput> lines, {
+    String? supplierName,
+  }) async {
+    final service = ref.read(purchaseServiceProvider);
+    final result = await service.recordBulkPurchases(
+      lines,
+      supplierName: supplierName,
+    );
+    ref.invalidate(partsProvider);
+    state = AsyncData(await service.getAllPurchases());
+    return result;
   }
 
   Future<List<Purchase>> getPurchasesByPartId(

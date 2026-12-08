@@ -426,3 +426,18 @@ When you later decide to unlock **multiple simultaneous active devices** or **mu
 2. **Multi-Device Concurrent Invoice Numbering:** Move from single shop counter (`Counters('invoice_number')`) to per-device counter prefixes (e.g., `INV-A-0105`, `INV-B-0012`) or pre-allocated server number blocks.
 3. **Multi-Device Concurrent `editBill()` & Natural Key Collisions:** Add optimistic locking (`base_version` conflict resolution UI) and deterministic merge rules for `(shop_id, part_number)` and `(shop_id, employee_id, date)`.
 4. **Multi-User Staff Roles (RBAC):** Add `shop_memberships` roles (`owner`, `manager`, `mechanic`) and role-scoped sync filtering (hiding `personal_finance`, `salary_payments`, and wholesale `purchasePrice` from staff devices).
+
+---
+
+## 12. Pro AI Add-On: Photo-to-Purchase Bill Extraction & `pgvector` Synonym Matching
+
+To eliminate manual multi-line supplier bill entry while preserving strict server-side secret isolation:
+
+1. **Client Entitlement & Flow:**
+   - `FeatureKey.invoiceScan` (`'invoice_scan'`) added to [feature_key.dart](file:///c:/Users/aasha/OneDrive/Desktop/inventory_management_system/lib/core/feature_gate/feature_key.dart); `PurchaseService.isInvoiceScanUnlocked()` unlocks for active `SubscriptionTier.pro` or explicit `invoice_scan` feature grants.
+   - `ApiPurchaseInvoiceScanRepository` sends `POST /api/v1/purchases/extract-invoice` (`{"image_base64": "...", "mime_type": "image/jpeg|png|webp"}`) through `ApiClient` (Bearer JWT + `X-Device-Id`, 60s timeout).
+   - `PurchaseService.recordBulkPurchases(...)` commits new/updated `parts` and `purchases` atomically locally and enqueues `'part'` and `'purchase'` mutations to `sync_outbox`.
+2. **Backend Contract (FastAPI + PostgreSQL `pgvector`):**
+   - Enforce `require_active_device()` + Pro subscription (`403` `SUBSCRIPTION_REQUIRED` on Free tier) + per-shop rate limiting.
+   - Vision LLM extracts `supplier_name`, `invoice_date`, `invoice_total`, `warnings`, and `items[]` (`raw_name`, `part_number`, `quantity`, `unit_cost` as net landed cost inclusive of GST/discounts, `mrp`, `line_total`, `confidence`).
+   - Hybrid `pg_trgm` + `pgvector` cosine similarity matches each line against tenant-scoped `parts` (`WHERE shop_id = :shop_id AND is_deleted = false`) and a shared `master_parts_catalog` to resolve supplier synonyms (e.g., `"FRONT CALIPER ASSY"` → `"pulsar disc brake cylinder"`), returning `matched_part_id`, `match_score`, `match_reason`, `alternate_matches`, `suggested_category`, and `suggested_clean_name`.

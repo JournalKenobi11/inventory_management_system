@@ -1,9 +1,11 @@
 import 'dart:convert';
+import 'dart:math' as math;
 
 import '../../../core/database/transaction_runner.dart';
 import '../../../core/errors/app_exceptions.dart';
 import '../../../core/feature_gate/feature_gate_service.dart';
 import '../../../core/utils/date_utils.dart';
+import '../../../core/utils/fuzzy_text_matcher.dart';
 import '../../../core/utils/id_generator.dart';
 import '../../customers/customers.dart';
 import '../../parts/parts.dart';
@@ -13,6 +15,7 @@ import '../models/invoice_details.dart';
 import '../models/labour_entry.dart';
 import '../models/service.dart';
 import '../models/service_part.dart';
+import '../models/smart_bill_suggestions.dart';
 import '../repositories/interfaces/invoice_repository.dart';
 import '../repositories/interfaces/service_part_repository.dart';
 import '../repositories/interfaces/service_repository.dart';
@@ -929,6 +932,238 @@ class BillingService {
       lastServiceReport: latestService.serviceReport,
     );
   }
+
+  /// Recommends parts ("What usually goes with this?") and typical labour charges
+  /// based on selected parts co-occurrence, customer vehicle, and job description.
+  Future<SmartBillSuggestions> getSmartBillSuggestions({
+    Customer? customer,
+    String? problemDesc,
+    List<String> selectedPartIds = const [],
+    List<String> existingLabourDescriptions = const [],
+    List<Part>? availableParts,
+    int maxPartSuggestions = 5,
+    int maxLabourSuggestions = 3,
+  }) async {
+    final cleanVehicle = customer?.vehicleName?.trim() ?? '';
+    final cleanProblem = problemDesc?.trim() ?? '';
+    final selectedSet = selectedPartIds.where((id) => id.isNotEmpty).toSet();
+
+    if (cleanVehicle.isEmpty && cleanProblem.isEmpty && selectedSet.isEmpty) {
+      return const SmartBillSuggestions.empty();
+    }
+
+    final allParts = availableParts ?? await partService.getAllParts();
+    final partById = <String, Part>{for (final p in allParts) p.id: p};
+
+    final allServices = await serviceRepository.getAll();
+    final completedServices =
+        allServices.where((s) => s.isCompleted).toList(growable: false);
+    if (completedServices.isEmpty) {
+      return const SmartBillSuggestions.empty();
+    }
+
+    final allServiceParts = await servicePartRepository.getAll();
+    final partsPerService = <String, Set<String>>{};
+    for (final sp in allServiceParts) {
+      partsPerService.putIfAbsent(sp.serviceId, () => <String>{}).add(sp.partId);
+    }
+
+    final completedServiceIds = {for (final s in completedServices) s.id};
+    final partDocFreq = <String, int>{};
+    var servicesWithPartsCount = 0;
+    for (final entry in partsPerService.entries) {
+      if (!completedServiceIds.contains(entry.key) || entry.value.isEmpty) {
+        continue;
+      }
+      servicesWithPartsCount++;
+      for (final pid in entry.value) {
+        partDocFreq[pid] = (partDocFreq[pid] ?? 0) + 1;
+      }
+    }
+
+    final customerVehicleById = <String, String>{};
+    if (cleanVehicle.isNotEmpty) {
+      final customers = await customerService.getCustomers();
+      for (final c in customers) {
+        final v = c.vehicleName?.trim();
+        if (v != null && v.isNotEmpty) {
+          customerVehicleById[c.id] = v;
+        }
+      }
+    }
+
+    final partScores = <String, double>{};
+    final partTopSignal = <String, ({double weight, String reason})>{};
+
+    void addPartSignal(String partId, double weight, String reason) {
+      if (selectedSet.contains(partId)) return;
+      final candidate = partById[partId];
+      if (candidate == null || candidate.currentStock <= 0) return;
+
+      partScores[partId] = (partScores[partId] ?? 0.0) + weight;
+      final prev = partTopSignal[partId];
+      if (prev == null || weight > prev.weight) {
+        partTopSignal[partId] = (weight: weight, reason: reason);
+      }
+    }
+
+    // 1. Co-occurrence lift with currently selected parts.
+    if (selectedSet.isNotEmpty && servicesWithPartsCount > 0) {
+      for (final selectedId in selectedSet) {
+        final selectedFreq = partDocFreq[selectedId] ?? 0;
+        if (selectedFreq == 0) continue;
+
+        final coCounts = <String, int>{};
+        for (final entry in partsPerService.entries) {
+          if (!completedServiceIds.contains(entry.key)) continue;
+          if (!entry.value.contains(selectedId)) continue;
+          for (final pid in entry.value) {
+            if (!selectedSet.contains(pid)) {
+              coCounts[pid] = (coCounts[pid] ?? 0) + 1;
+            }
+          }
+        }
+
+        final selectedName = partById[selectedId]?.partName ?? 'selected part';
+        for (final coEntry in coCounts.entries) {
+          final candFreq = partDocFreq[coEntry.key] ?? 1;
+          final confidence = coEntry.value / selectedFreq;
+          final baseline = candFreq / servicesWithPartsCount;
+          final lift = baseline > 0
+              ? (confidence / baseline).clamp(0.5, 4.0)
+              : 1.0;
+          final weight =
+              confidence * lift * math.log(1.0 + coEntry.value) * 2.5;
+          addPartSignal(
+            coEntry.key,
+            weight,
+            'Often billed with $selectedName',
+          );
+        }
+      }
+    }
+
+    // 2. Vehicle + Problem description affinity for parts and labour charges.
+    final labourBuckets = <String, _LabourSuggestionAccumulator>{};
+    final existingLabourSet = existingLabourDescriptions
+        .map((d) => d.trim().toLowerCase())
+        .where((d) => d.isNotEmpty)
+        .toSet();
+
+    for (final service in completedServices) {
+      var vehicleSim = 0.0;
+      if (cleanVehicle.isNotEmpty) {
+        final pastVehicle = customerVehicleById[service.customerId];
+        if (pastVehicle != null) {
+          vehicleSim = FuzzyTextMatcher.phraseSimilarity(
+            cleanVehicle,
+            pastVehicle,
+          );
+        }
+      }
+
+      var problemSim = 0.0;
+      if (cleanProblem.isNotEmpty &&
+          service.problemDesc != null &&
+          service.problemDesc!.trim().isNotEmpty) {
+        problemSim = FuzzyTextMatcher.phraseSimilarity(
+          cleanProblem,
+          service.problemDesc!,
+        );
+      }
+
+      final hasVehicleSignal = vehicleSim >= 0.45;
+      final hasProblemSignal = problemSim >= 0.30;
+      if (!hasVehicleSignal && !hasProblemSignal) continue;
+
+      final servicePartIds = partsPerService[service.id] ?? const <String>{};
+      for (final pid in servicePartIds) {
+        if (hasProblemSignal) {
+          addPartSignal(pid, problemSim * 2.2, 'Common for similar jobs');
+        }
+        if (hasVehicleSignal) {
+          addPartSignal(
+            pid,
+            vehicleSim * 1.5,
+            'Popular for $cleanVehicle',
+          );
+        }
+      }
+
+      final labourWeight =
+          (hasProblemSignal ? problemSim * 2.0 : 0.0) +
+          (hasVehicleSignal ? vehicleSim * 1.4 : 0.0);
+      final labourReason = hasProblemSignal
+          ? 'Typical for similar jobs'
+          : 'Common for $cleanVehicle';
+
+      for (final entry in service.inHouseLabourEntries) {
+        final cleanDesc = entry.description.trim();
+        final normDesc = cleanDesc.toLowerCase();
+        if (cleanDesc.isEmpty ||
+            entry.charge <= 0 ||
+            existingLabourSet.contains(normDesc)) {
+          continue;
+        }
+        final bucket = labourBuckets.putIfAbsent(
+          normDesc,
+          () => _LabourSuggestionAccumulator(displayName: cleanDesc),
+        );
+        bucket.score += labourWeight;
+        bucket.charges.add(entry.charge);
+        if (labourWeight > bucket.bestSignalWeight) {
+          bucket.bestSignalWeight = labourWeight;
+          bucket.bestReason = labourReason;
+        }
+      }
+    }
+
+    final rankedParts = partScores.entries
+        .map((e) => PartSuggestion(
+              part: partById[e.key]!,
+              score: e.value,
+              reason: partTopSignal[e.key]!.reason,
+            ))
+        .toList()
+      ..sort((a, b) => b.score.compareTo(a.score));
+
+    final rankedLabour = labourBuckets.values.map((bucket) {
+      final sortedCharges = List<double>.from(bucket.charges)..sort();
+      final mid = sortedCharges.length ~/ 2;
+      final medianCharge = sortedCharges.length.isOdd
+          ? sortedCharges[mid]
+          : (sortedCharges[mid - 1] + sortedCharges[mid]) / 2.0;
+
+      return (
+        score: bucket.score,
+        suggestion: LabourSuggestion(
+          description: bucket.displayName,
+          suggestedCharge: medianCharge,
+          occurrences: bucket.charges.length,
+          reason: bucket.bestReason,
+        ),
+      );
+    }).toList()
+      ..sort((a, b) => b.score.compareTo(a.score));
+
+    return SmartBillSuggestions(
+      parts: rankedParts.take(maxPartSuggestions).toList(growable: false),
+      labour: rankedLabour
+          .take(maxLabourSuggestions)
+          .map((e) => e.suggestion)
+          .toList(growable: false),
+    );
+  }
+}
+
+class _LabourSuggestionAccumulator {
+  final String displayName;
+  double score = 0.0;
+  double bestSignalWeight = 0.0;
+  String bestReason = 'Common service charge';
+  final List<double> charges = [];
+
+  _LabourSuggestionAccumulator({required this.displayName});
 }
 
 class _ResolvedPart {

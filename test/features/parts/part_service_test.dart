@@ -447,4 +447,103 @@ void main() {
     expect(suggestions, containsAll(['brakes', 'engine', 'ac & cooling']));
     expect(suggestions.where((c) => c == 'brakes').length, 1);
   });
+
+  test('filterCategorySuggestions matches starts-with only and returns empty when blank', () async {
+    await service.createPart(
+      partNumber: 'p-12',
+      partName: 'coolant',
+      category: 'ac & cooling',
+      purchasePrice: 100,
+      sellingPrice: 180,
+    );
+
+    final all = await service.getAllParts();
+
+    expect(service.filterCategorySuggestions('', all), isEmpty);
+    expect(service.filterCategorySuggestions('   ', all), isEmpty);
+    expect(service.filterCategorySuggestions('l', all), ['lubricants']);
+    expect(service.filterCategorySuggestions('B', all), ['brakes']);
+    expect(service.filterCategorySuggestions('a', all), ['ac & cooling']);
+    expect(service.filterCategorySuggestions('c', all), ['clutch', 'cables']);
+  });
+
+  test('searchParts handles typos, reordered words, and exact specs', () async {
+    await service.createPart(
+      partNumber: 'CAS-10W30',
+      partName: 'castrol power1 10w-30',
+      category: 'lubricants',
+      purchasePrice: 300,
+      sellingPrice: 420,
+      currentStock: 10,
+    );
+    await service.createPart(
+      partNumber: 'BRK-99',
+      partName: 'front disc brake pad pulsar',
+      category: 'brakes',
+      purchasePrice: 250,
+      sellingPrice: 400,
+      currentStock: 8,
+    );
+
+    final all = await service.getAllParts();
+
+    expect(
+      service.searchParts(all, 'brak pad').map((p) => p.partNumber).toList(),
+      ['brk-99'],
+    );
+    expect(
+      service.searchParts(all, 'pulsar pad').map((p) => p.partNumber).toList(),
+      ['brk-99'],
+    );
+    expect(
+      service.searchParts(all, '10w30').map((p) => p.partNumber).toList(),
+      ['cas-10w30'],
+    );
+    expect(
+      service
+          .searchParts(all, 'lubrcant', category: 'lubricants')
+          .map((p) => p.partNumber)
+          .toList(),
+      ['cas-10w30'],
+    );
+  });
+
+  test('predictCategory auto-predicts from similar shop parts and starter catalog', () async {
+    await service.createPart(
+      partNumber: 'OIL-1',
+      partName: 'castrol activ 20w40',
+      category: 'lubricants',
+      purchasePrice: 280,
+      sellingPrice: 390,
+    );
+    await service.createPart(
+      partNumber: 'FLT-1',
+      partName: 'engine oil filter pulsar',
+      category: 'filters',
+      purchasePrice: 90,
+      sellingPrice: 150,
+    );
+
+    final all = await service.getAllParts();
+
+    final oilPrediction = service.predictCategory(
+      partName: 'Castrol Power1 10W30',
+      existingParts: all,
+    );
+    expect(oilPrediction, isNotNull);
+    expect(oilPrediction!.category, 'lubricants');
+
+    final filterPrediction = service.predictCategory(
+      partName: 'hero oil filter',
+      existingParts: all,
+    );
+    expect(filterPrediction, isNotNull);
+    expect(filterPrediction!.category, 'filters');
+
+    final unknownPrediction = service.predictCategory(
+      partName: 'qqqqq',
+      existingParts: all,
+    );
+    expect(unknownPrediction, isNull);
+  });
 }
